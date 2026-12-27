@@ -1,0 +1,22 @@
+node_modules/
+.next/
+.next-teste-*/
+next-env.d.ts
+.env
+.env.*
+!.env.example
+.vercel/
+.DS_Store
+*.tsbuildinfo
+# Dados de reuniões e chaves: o repositório é público
+reuniao-*.json
+estrutura-zoom*.txt
+*.har
+*.pem
+*.key
+*.log
+.playwright-cli/
+.playwright-mcp/
+testes/.tmp/
+testes/test-results/
+testes/playwright-report/

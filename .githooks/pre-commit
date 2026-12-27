@@ -1,0 +1,23 @@
+#!/bin/sh
+# Repositório público: barra chaves, .env e dados de reuniões.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+ruins=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)\.env($|\.)|(^|/)reuniao-[^/]*\.json$|\.(har|pem|key|log)$' | grep -vE '(^|/)\.env\.example$')
+if [ -n "$ruins" ]; then
+  echo "Commit bloqueado. Arquivos sensíveis:"; echo "$ruins"; exit 1
+fi
+novo=$(git diff --cached -U0 --no-color --text --diff-filter=ACMR | grep '^+')
+# Valores reais do .env.local, em qualquer arquivo.
+if [ -f web/.env.local ]; then
+  while IFS='=' read -r nome valor || [ -n "$nome" ]; do
+    case "$nome" in ''|\#*) continue ;; esac
+    valor=$(printf '%s' "$valor" | sed "s/^[\"']//; s/[\"']\$//")
+    [ "${#valor}" -ge 8 ] || continue
+    if printf '%s\n' "$novo" | grep -qF -- "$valor"; then
+      echo "Commit bloqueado: o valor de $nome está em um arquivo."; exit 1
+    fi
+  done < web/.env.local
+fi
+if printf '%s\n' "$novo" | grep -qE '(SENHA_PAINEL|SEGREDO_SESSAO|CHAVE_CAPTURA|CHAVE_GC|REST_TOKEN|REST_API_TOKEN)["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"']?[^][:space:]"'"'"'$<`(){}.]{8,}|[?&]chave=[0-9a-f]{32}|zoom\.(us|com)/[^ ]*[?&]pwd='; then
+  echo "Commit bloqueado: há uma chave ou link com senha preenchido."; exit 1
+fi
+exit 0

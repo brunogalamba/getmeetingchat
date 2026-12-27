@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>Zoom falso</title>
+<style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style>
+<script>
+  const f = document.createElement('iframe');
+  f.src = '/quadro' + location.search; // sem o número, como pode ocorrer no Zoom
+  document.documentElement.append(f);
+</script>

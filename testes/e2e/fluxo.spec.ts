@@ -1,0 +1,330 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { abrirChrome, abrirPainel, abrirZoom, apontar, BASE, cartao, CHAVES, falar, linkGc, quadroDe } from '../apoio.ts';
+
+let ctx: BrowserContext;
+let sw: Worker;
+let fechar: () => Promise<void>;
+let painel: Page;
+
+test.beforeAll(async () => {
+  ({ ctx, sw, fechar } = await abrirChrome());
+  painel = await abrirPainel(ctx);
+});
+test.afterAll(() => fechar());
+test.afterEach(async () => {
+  for (const p of ctx.pages()) if (p !== painel) await p.close();
+});
+
+const escolher = async (numero: string) => {
+  const opcao = painel.locator('select option').filter({ hasText: numero });
+  await expect(opcao).toHaveCount(1, { timeout: 15_000 });
+  await painel.locator('select').selectOption(await opcao.getAttribute('value') as string);
+};
+const aba = (nome: string) => painel.getByRole('tab', { name: nome }).click();
+
+test('sem senha ou chave, tudo responde 401; a chave do GC só lê o GC', async ({ request }) => {
+  const rotas: [string, string][] = [
+    ['POST', 'mensagens'], ['PATCH', 'mensagens'], ['POST', 'sinal'], ['GET', 'painel'], ['POST', 'estado'],
+    ['GET', 'exportar?reuniao=x'], ['PATCH', 'reunioes'], ['DELETE', 'reunioes?reuniao=x'], ['GET', 'gc'],
+  ];
+  for (const [method, r] of rotas) {
+    const url = `${BASE}/api/${r}`;
+    expect((await request.fetch(url, { method })).status(), `${method} ${r}`).toBe(401);
+    const comGc = await request.fetch(url, { method, headers: { Authorization: `Bearer ${CHAVES.CHAVE_GC}` } });
+    expect(comGc.status(), `${method} ${r} com chave do GC`).toBe(r === 'gc' ? 200 : 401);
+  }
+  const r = await request.get(`${BASE}/painel`, { maxRedirects: 0 });
+  expect(r.status()).toBe(307);
+  expect((await request.post(`${BASE}/api/entrar`, { data: { senha: 'errada' } })).status()).toBe(401);
+});
+
+test('do Zoom ao GC, com privadas barradas e sem duplicar ao recarregar', async () => {
+  const enviados: string[] = [];
+  ctx.on('request', (r) => { if (r.url().endsWith('/api/mensagens') && r.method() === 'POST') enviados.push(r.postData() ?? ''); });
+  const gc = await ctx.newPage();
+  await gc.setViewportSize({ width: 1920, height: 1080 });
+  await gc.goto(linkGc());
+  const { pagina, quadro } = await abrirZoom(ctx, '111111111');
+
+  const falas = [
+    { id: 'a1', nome: 'João Conceição', destino: 'to Everyone', html: 'Olá, ação! <img alt="🎉" src="">' },
+    { id: 'a2', html: 'Segunda da mesma pessoa' },
+    { id: 'a3', html: '&lt;b&gt;teste&lt;/b&gt;' },
+    { id: 'p1', nome: 'Maria', destino: 'para Você (Mensagem direta)', html: 'SEGREDO um' },
+    { id: 'p2', html: 'SEGREDO dois' },
+    { id: 'p3', nome: 'Maria', destino: 'Hosts and panelists', html: 'SEGREDO três' },
+    { id: 'b1', nome: 'Pedro', destino: 'Todos', html: 'Pública depois' },
+  ];
+  for (const f of falas.slice(0, 1)) await falar(quadro, f);
+  const t0 = Date.now();
+  await expect.poll(() => sw.evaluate(async () => (await (globalThis as any).chrome.storage.session.get(null))), { timeout: 5000 }).toBeTruthy();
+  await escolher('111111111');
+  for (const f of falas.slice(1)) await falar(quadro, f);
+  await expect(cartao(painel, 'Pública depois')).toBeVisible({ timeout: 3000 });
+  console.log(`      primeira mensagem + reunião nova na lista: ${Date.now() - t0} ms`);
+
+  await expect(cartao(painel, 'Olá, ação! 🎉').locator('.nome')).toHaveText('João Conceição');
+  await expect(cartao(painel, 'Segunda da mesma').locator('.texto')).toHaveText('Segunda da mesma pessoa'); // sem os botões de reação
+  await expect(cartao(painel, 'Segunda da mesma').locator('.nome')).toHaveText('João Conceição');
+  await expect(cartao(painel, '<b>teste</b>').locator('.nome')).toHaveText('João Conceição');
+  await expect(painel.locator('li[data-mensagem]')).toHaveCount(4);
+  await expect(painel.getByText('SEGREDO')).toHaveCount(0);
+  expect(enviados.join('')).not.toContain('SEGREDO');
+
+  // Nada no ar sem clique.
+  await expect(gc.locator('.gc')).toHaveCount(0);
+  await cartao(painel, 'Olá, ação!').getByRole('button', { name: 'Colocar no ar' }).click();
+  await expect(gc.locator('.gc.dentro .gc-texto')).toHaveText('Olá, ação! 🎉', { timeout: 2000 });
+  await expect(gc.locator('.gc-nome')).toHaveText('João Conceição');
+  await gc.waitForTimeout(600);
+  await gc.screenshot({ path: '.tmp/gc-verde.png' });
+  await painel.screenshot({ path: '.tmp/painel.png' });
+
+  // Recarregar o Zoom e redesenhar o mesmo chat.
+  await pagina.reload();
+  const q2 = await quadroDe(pagina);
+  for (const f of falas) await falar(q2, f);
+  await painel.waitForTimeout(3000);
+  await expect(painel.getByRole('tab', { name: 'Novas' })).toHaveText('Novas (3)');
+  await expect(painel.locator('select option').filter({ hasText: '111111111' })).toHaveCount(1);
+
+  await painel.getByRole('button', { name: 'Tirar do ar' }).click();
+  await expect(gc.locator('.gc')).toHaveCount(0, { timeout: 2500 });
+});
+
+test('clique duplo não coloca a mensagem seguinte no ar', async () => {
+  const { quadro } = await abrirZoom(ctx, '222222222');
+  await falar(quadro, { nome: 'Ana', destino: 'Everyone', html: 'primeira' });
+  await falar(quadro, { html: 'segunda' });
+  await escolher('222222222');
+  await expect(cartao(painel, 'segunda')).toBeVisible();
+  await cartao(painel, 'primeira').getByRole('button', { name: 'Colocar no ar' }).dblclick();
+  await painel.waitForTimeout(2000);
+  await expect(painel.getByLabel('No ar agora')).toContainText('primeira');
+  await expect(cartao(painel, 'segunda')).toBeVisible();
+});
+
+test('reuniões separadas, aviso sem troca automática e JSON', async () => {
+  const a = await abrirZoom(ctx, '333333333');
+  await falar(a.quadro, { nome: 'Ana', destino: 'Everyone', html: 'da reunião três: çãé 🎉' });
+  await escolher('333333333');
+  await expect(cartao(painel, 'da reunião três')).toBeVisible();
+  const b = await abrirZoom(ctx, '444444444');
+  await falar(b.quadro, { nome: 'Bia', destino: 'Everyone', html: 'da reunião quatro' });
+  await expect(painel.getByText('Chegou mensagem em outra reunião: Reunião 444444444')).toBeVisible({ timeout: 15_000 });
+  await expect(cartao(painel, 'da reunião três')).toBeVisible();
+  await expect(cartao(painel, 'da reunião quatro')).toHaveCount(0);
+
+  await painel.getByText('GC, histórico e configurações').click();
+  const [baixado] = await Promise.all([painel.waitForEvent('download'), painel.getByRole('button', { name: 'Baixar JSON' }).click()]);
+  expect(baixado.suggestedFilename()).toMatch(/^reuniao-333333333-\d{8}-\d{4}\.json$/);
+  const j = JSON.parse(readFileSync(await baixado.path(), 'utf8'));
+  expect(j.numero).toBe('333333333');
+  expect(j.mensagens).toHaveLength(1);
+  expect(j.mensagens[0]).toMatchObject({ nome: 'Ana', texto: 'da reunião três: çãé 🎉', situacao: 'nova', foiAoArEm: null });
+  await painel.getByText('GC, histórico e configurações').click();
+
+  await painel.getByRole('button', { name: 'Ver essa reunião' }).click();
+  await expect(cartao(painel, 'da reunião quatro')).toBeVisible();
+});
+
+test('edição em andamento sobrevive à chegada de mensagens; destino incerto pede confirmação', async () => {
+  const { quadro } = await abrirZoom(ctx, '555555555');
+  await falar(quadro, { id: 'x1', nome: 'Ana', html: 'sem destino visível' });
+  await escolher('555555555');
+  const c = painel.locator('li[data-mensagem^="x1"]');
+  await expect(c).toContainText('Destino não identificado');
+  await c.getByRole('button', { name: 'Editar' }).click();
+  await c.getByLabel('Mensagem').fill('texto corrigido');
+  await falar(quadro, { id: 'x2', html: 'chegou durante a edição' });
+  await expect(cartao(painel, 'chegou durante')).toBeVisible();
+  await expect(c.getByLabel('Mensagem')).toHaveValue('texto corrigido');
+  await c.getByRole('button', { name: 'Salvar' }).click();
+  await expect(c.locator('.texto')).toHaveText('texto corrigido');
+
+  await painel.waitForTimeout(600);
+  await c.getByRole('button', { name: 'Colocar no ar' }).click();
+  await painel.waitForTimeout(1700);
+  await expect(painel.getByLabel('No ar agora')).not.toContainText('texto corrigido');
+  await c.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(painel.getByLabel('No ar agora')).toContainText('texto corrigido');
+});
+
+test('servidor fora do ar: a extensão guarda e reenvia', async () => {
+  const { quadro } = await abrirZoom(ctx, '666666666');
+  await apontar(sw, 'http://localhost:3999');
+  await falar(quadro, { nome: 'Ana', destino: 'Everyone', html: 'escrita sem conexão' });
+  const fila = () => sw.evaluate(async () => ((await (globalThis as any).chrome.storage.local.get('fila')).fila ?? []).length);
+  await expect.poll(fila).toBe(1);
+  await painel.waitForTimeout(5000);
+  expect(await fila()).toBe(1);
+  await apontar(sw, BASE);
+  await expect.poll(fila, { timeout: 10_000 }).toBe(0);
+  await escolher('666666666');
+  await expect(cartao(painel, 'escrita sem conexão')).toBeVisible();
+});
+
+test('privada não escapa com cabeçalho atrasado nem quando o cabeçalho sai da tela', async () => {
+  const { quadro } = await abrirZoom(ctx, '121212121');
+  await falar(quadro, { id: 'c1', nome: 'Ana', destino: 'Everyone', html: 'pública inicial' });
+  await falar(quadro, { id: 'c2', html: 'SIGILO atrasado', semRotulo: true });
+  await quadro.waitForTimeout(1000);
+  await quadro.evaluate(() => (window as any).cabecalho(1, 'Maria', 'para Você'));
+  // Sem id no Zoom: a chave depende do nome, que some junto com o cabeçalho.
+  await falar(quadro, { id: '', nome: 'Maria', destino: 'para Você', html: 'SIGILO um', semRotulo: true });
+  await falar(quadro, { id: '', html: 'SIGILO dois', semRotulo: true });
+  await quadro.waitForTimeout(2200);
+  await quadro.evaluate(() => (window as any).sumir(3));
+  await quadro.waitForTimeout(2200);
+  await falar(quadro, { id: 'c9', nome: 'Rui', destino: 'Everyone', html: 'pública final' });
+  await escolher('121212121');
+  await expect(cartao(painel, 'pública final')).toBeVisible();
+  await expect(painel.locator('li[data-mensagem]')).toHaveCount(2);
+  await expect(painel.getByText('SIGILO')).toHaveCount(0);
+});
+
+test('sem cabeçalho na tela, o rótulo diz autor e destino; aba privada gera aviso', async () => {
+  const { quadro } = await abrirZoom(ctx, '131313131');
+  await falar(quadro, { nome: 'Maria', destino: 'Você (Mensagem direta)', html: 'SIGILO órfão', orfa: true });
+  await falar(quadro, { nome: 'Curso Para Pais', destino: 'Todos', html: 'pública com nome difícil' });
+  await falar(quadro, { nome: 'Rui', destino: 'Todos', html: 'pública órfã', orfa: true });
+  await escolher('131313131');
+  await expect(cartao(painel, 'pública órfã').locator('.nome')).toHaveText('Rui');
+  await expect(cartao(painel, 'nome difícil').locator('.nome')).toHaveText('Curso Para Pais');
+  await expect(painel.locator('li[data-mensagem]')).toHaveCount(2);
+  await expect(painel.getByText('Destino não identificado')).toHaveCount(0);
+  await quadro.evaluate(() => (window as any).abaPrivada(true));
+  await expect(painel.getByText('Zoom: conversa privada aberta')).toBeVisible();
+});
+
+test('shadow DOM aberto e fechado', async () => {
+  for (const [numero, modo] of [['777777771', 'open'], ['777777772', 'closed']]) {
+    const { pagina, quadro } = await abrirZoom(ctx, numero, `?sombra=${modo}`);
+    await falar(quadro, { nome: 'Ana', destino: 'Everyone', html: `na sombra ${modo}` });
+    await escolher(numero);
+    await expect(cartao(painel, `na sombra ${modo}`)).toBeVisible({ timeout: 8000 });
+    await pagina.close();
+  }
+});
+
+test('pergunta do webinar e chat fechado', async () => {
+  const { pagina, quadro } = await abrirZoom(ctx, '777777773');
+  await falar(quadro, { nome: 'Rui', html: 'Qual o prazo?', pergunta: true });
+  await escolher('777777773');
+  await expect(cartao(painel, 'Qual o prazo?')).toContainText('Pergunta');
+  await pagina.close();
+  await abrirZoom(ctx, '777777774', '?fechado');
+  await expect(painel.getByText('Zoom: chat fechado')).toBeVisible({ timeout: 40_000 });
+});
+
+test('GC: fundo, texto longo, saída automática sem internet e chave inválida', async () => {
+  const { quadro } = await abrirZoom(ctx, '888888888');
+  await falar(quadro, { id: 'l1', nome: 'Ana', destino: 'Everyone', html: 'palavra '.repeat(249) });
+  await falar(quadro, { id: 'l2', html: 'curta com tempo' });
+  await escolher('888888888');
+  const gc = await ctx.newPage();
+  await gc.setViewportSize({ width: 1920, height: 1080 });
+  await gc.goto(linkGc('&fundo=transparente'));
+  expect(await gc.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  expect(await gc.title()).toBe('GC');
+  expect(await gc.content()).not.toContain('GetMeetingChat');
+
+  await cartao(painel, 'palavra').getByRole('button', { name: 'Colocar no ar' }).click();
+  await expect(gc.locator('.gc.dentro')).toBeVisible({ timeout: 3000 });
+  await gc.waitForTimeout(600);
+  const m = await gc.evaluate(() => {
+    const t = document.querySelector('.gc-texto')!;
+    return { altura: document.querySelector('.gc')!.getBoundingClientRect().height, cortado: t.scrollHeight > t.clientHeight + 1 };
+  });
+  expect(m.altura).toBeLessThanOrEqual(432);
+  expect(m.cortado).toBe(false);
+  await gc.goto(linkGc());
+  await expect(gc.locator('.gc.dentro')).toBeVisible();
+  await gc.waitForTimeout(600);
+  await gc.screenshot({ path: '.tmp/gc-longo.png' });
+
+  await painel.getByText('GC, histórico e configurações').click();
+  await painel.getByLabel('Sai sozinho após').fill('4');
+  await painel.getByRole('button', { name: 'Salvar configurações' }).click();
+  await painel.waitForTimeout(800);
+  await cartao(painel, 'curta com tempo').getByRole('button', { name: 'Colocar no ar' }).click();
+  await expect(gc.locator('.gc.dentro .gc-texto')).toHaveText('curta com tempo', { timeout: 3000 });
+  await gc.route('**/api/gc', (r) => r.abort());
+  await expect(gc.locator('.gc')).toHaveCount(0, { timeout: 6000 });
+  await gc.unroute('**/api/gc');
+  await painel.getByLabel('Sai sozinho após').fill('0');
+  await painel.getByRole('button', { name: 'Salvar configurações' }).click();
+  await painel.waitForTimeout(800);
+
+  await aba('Exibidas');
+  await cartao(painel, 'curta com tempo').getByRole('button', { name: 'Colocar no ar' }).click();
+  await expect(gc.locator('.gc.dentro')).toBeVisible({ timeout: 7000 });
+  await gc.route('**/api/gc', (r) => r.abort());
+  await gc.waitForTimeout(8000);
+  await expect(gc.locator('.gc.dentro .gc-texto')).toHaveText('curta com tempo');
+
+  // Trocar o tempo com a mensagem já no ar.
+  await gc.unroute('**/api/gc');
+  await painel.getByLabel('Sai sozinho após').fill('3');
+  await painel.getByRole('button', { name: 'Salvar configurações' }).click();
+  await expect(gc.locator('.gc')).toHaveCount(0, { timeout: 10_000 });
+  await expect(painel.getByText('Nada no ar.')).toBeVisible();
+  await painel.waitForTimeout(600);
+  await painel.getByLabel('Sai sozinho após').fill('0');
+  await painel.getByRole('button', { name: 'Salvar configurações' }).click();
+  await gc.waitForTimeout(2500);
+  await expect(gc.locator('.gc')).toHaveCount(0);
+
+  const erros: string[] = [];
+  const ruim = await ctx.newPage();
+  ruim.on('console', (c) => erros.push(c.text()));
+  await ruim.goto(`${BASE}/gc?chave=errada`);
+  await ruim.waitForTimeout(1500);
+  expect((await ruim.locator('body').innerText()).trim()).toBe('');
+  expect(erros.join()).toContain('Chave inválida');
+  await aba('Novas');
+});
+
+test('trecho do console copia a estrutura sem nomes, mensagens nem número', async () => {
+  const { pagina, quadro } = await abrirZoom(ctx, '123123123', '?sombra=open&pwd=senhasecreta');
+  await falar(quadro, { id: 'uid-987654', nome: 'Fulano Sigiloso', destino: 'to Everyone', html: 'conteúdo reservado 4321' });
+  const saida = await pagina.evaluate((codigo) => {
+    let copiado = '';
+    (window as any).copy = (t: string) => { copiado = t; };
+    (0, eval)(codigo);
+    return copiado;
+  }, readFileSync('estrutura-zoom.js', 'utf8'));
+  expect(saida).toContain('class="chat-item__sender"');
+  expect(saida).toMatch(/aria-label="x+ x+ Para Everyone, 99:99/);
+  expect(saida).not.toMatch(/Fulano|Sigiloso|reservado|conteúdo|4321|987654|123123123|senhasecreta/);
+});
+
+test('painel cabe em 375 px; título, apagar e janela da extensão', async () => {
+  const { quadro } = await abrirZoom(ctx, '999999999');
+  await falar(quadro, { nome: 'Ana', destino: 'Everyone', html: 'https://exemplo.com/' + 'a'.repeat(200) });
+  await falar(quadro, { nome: 'Beatriz', destino: 'Everyone', html: 'Vai ter gravação?' });
+  await escolher('999999999');
+  await painel.getByLabel('Título').fill('Aula de teste');
+  await painel.getByLabel('Título').press('Enter');
+  await expect(painel.locator('select option:checked')).toContainText('Aula de teste');
+  await painel.setViewportSize({ width: 375, height: 800 });
+  await expect(cartao(painel, 'Vai ter')).toBeVisible();
+  expect(await painel.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await painel.screenshot({ path: '.tmp/painel-375.png' });
+  await painel.setViewportSize({ width: 1280, height: 800 });
+
+  const popup = await ctx.newPage();
+  await popup.setViewportSize({ width: 352, height: 460 });
+  await popup.goto(`chrome-extension://${new URL(sw.url()).host}/popup.html`);
+  await expect(popup.locator('#servidor')).toHaveText('Conectado');
+  await expect(popup.locator('#zoom')).toHaveText('Capturando (999999999)');
+  await popup.getByRole('button', { name: 'Testar conexão' }).click();
+  await expect(popup.locator('#servidor')).toHaveText('Conectado');
+  await popup.screenshot({ path: '.tmp/popup.png' });
+
+  if (!(await painel.getByRole('button', { name: 'Apagar esta reunião' }).isVisible())) await painel.getByText('GC, histórico e configurações').click();
+  await painel.getByRole('button', { name: 'Apagar esta reunião' }).click();
+  await painel.getByRole('button', { name: 'Apagar de vez' }).click();
+  await expect(painel.locator('select option').filter({ hasText: '999999999' })).toHaveCount(0, { timeout: 5000 });
+});

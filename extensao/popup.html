@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>GetMeetingChat</title>
+<style>
+  :root { color-scheme: dark; }
+  body { width: 320px; margin: 0; padding: 16px; background: #15181d; color: #f1f3f5; font: 14px/1.45 system-ui, sans-serif; }
+  h1 { font-size: 17px; margin: 0 0 12px; }
+  form, label { display: grid; gap: 4px; }
+  form { gap: 12px; }
+  input, button { font: inherit; color: inherit; box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid #39414b; border-radius: 6px; background: #1e2329; }
+  button { font-weight: 600; cursor: pointer; background: #2a3038; }
+  .principal { background: #3d8bfd; border-color: #3d8bfd; color: #06152b; }
+  :focus-visible { outline: 3px solid #3d8bfd; outline-offset: 2px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 16px; }
+  dt { color: #a9b2bd; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .ruim { color: #ffb84d; }
+  #abrir { margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>GetMeetingChat</h1>
+<dl>
+  <dt>Zoom</dt><dd id="zoom">…</dd>
+  <dt>Servidor</dt><dd id="servidor">…</dd>
+  <dt>Aguardando envio</dt><dd id="pendentes">0</dd>
+  <dt>Privadas ignoradas</dt><dd id="privadas">0</dd>
+</dl>
+<form id="form">
+  <label>Endereço do app<input id="endereco" placeholder="http://localhost:3000" required spellcheck="false"></label>
+  <label>Chave de captura<input id="chave" type="password" required autocomplete="off"></label>
+  <button class="principal">Testar conexão</button>
+</form>
+<button id="abrir">Abrir painel</button>
+<script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+import { ErroHttp } from './erros.ts';
+import type { Config, MensagemRecebida, Sinal } from './tipos.ts';
+
+export const MAX_NOME = 100;
+export const MAX_TEXTO = 2000;
+export const MAX_LOTE = 50;
+
+type Obj = Record<string, unknown>;
+const texto = (v: unknown, max: number, min = 0): v is string =>
+  typeof v === 'string' && v.length <= max && v.trim().length >= min;
+const numeroZoom = (v: unknown): v is string | null => v === null || (typeof v === 'string' && /^\d{9,12}$/.test(v));
+
+export function objeto(v: unknown): Obj {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new ErroHttp(400, 'Corpo inválido.');
+  return v as Obj;
+}
+
+/** Itens inválidos são recusados um a um, para um item ruim não travar a fila da extensão. */
+export function lote(corpo: unknown): { validas: MensagemRecebida[]; recusadas: number } {
+  const lista = objeto(corpo).mensagens;
+  if (!Array.isArray(lista) || !lista.length || lista.length > MAX_LOTE) {
+    throw new ErroHttp(400, `Envie de 1 a ${MAX_LOTE} mensagens.`);
+  }
+  const validas: MensagemRecebida[] = [];
+  for (const m of lista as Obj[]) {
+    if (
+      m && typeof m === 'object' && texto(m.chave, 200, 1) && numeroZoom(m.numero) &&
+      texto(m.nome, MAX_NOME) && texto(m.texto, MAX_TEXTO, 1) &&
+      (m.origem === 'chat' || m.origem === 'pergunta') && typeof m.destinoIncerto === 'boolean'
+    ) {
+      validas.push({
+        chave: m.chave, numero: m.numero, nome: m.nome.trim(), texto: m.texto.trim(),
+        origem: m.origem, destinoIncerto: m.destinoIncerto,
+      });
+    }
+  }
+  return { validas, recusadas: lista.length - validas.length };
+}
+
+export function sinal(corpo: unknown): Omit<Sinal, 'em'> {
+  const { estado, numero, pendentes } = objeto(corpo);
+  if (
+    (estado !== 'capturando' && estado !== 'chat-privado' && estado !== 'chat-fechado' && estado !== 'sem-reuniao') ||
+    !numeroZoom(numero) || !Number.isInteger(pendentes) || (pendentes as number) < 0
+  ) throw new ErroHttp(400, 'Sinal inválido.');
+  return { estado, numero, pendentes: pendentes as number };
+}
+
+export function idReuniao(v: unknown): string {
+  if (typeof v !== 'string' || !/^(\d{9,12}|sem-numero)-\d{8}-\d{4}$/.test(v)) throw new ErroHttp(400, 'Reunião inválida.');
+  return v;
+}
+export function idMensagem(v: unknown): string {
+  if (!texto(v, 200, 1)) throw new ErroHttp(400, 'Mensagem inválida.');
+  return v;
+}
+export function edicao(o: Obj): { nome: string; texto: string } {
+  if (!texto(o.nome, MAX_NOME)) throw new ErroHttp(400, `O nome pode ter até ${MAX_NOME} caracteres.`);
+  if (!texto(o.texto, MAX_TEXTO, 1)) throw new ErroHttp(400, `A mensagem precisa ter de 1 a ${MAX_TEXTO} caracteres.`);
+  return { nome: o.nome.trim(), texto: o.texto.trim() };
+}
+export function titulo(v: unknown): string {
+  if (!texto(v, 100)) throw new ErroHttp(400, 'O título pode ter até 100 caracteres.');
+  return v.trim();
+}
+export function config(o: Obj): Config {
+  if (typeof o.cor !== 'string' || !/^#[0-9a-f]{6}$/i.test(o.cor)) throw new ErroHttp(400, 'Cor inválida.');
+  if (!Number.isInteger(o.segundos) || (o.segundos as number) < 0 || (o.segundos as number) > 3600) {
+    throw new ErroHttp(400, 'O tempo precisa ficar entre 0 e 3600 segundos.');
+  }
+  return { cor: o.cor, segundos: o.segundos as number };
+}

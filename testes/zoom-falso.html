@@ -1,0 +1,55 @@
+<!doctype html><meta charset="utf-8"><title>Zoom falso (quadro)</title>
+<!-- Imita o chat do Zoom Web visto numa reunião real em 26/12/2026. As perguntas (Q&A) seguem os seletores que funcionaram num webinar real. -->
+<div data-testid="virtuoso-item-list" id="participantes"><div>Participante 1</div></div>
+<div id="base"></div>
+<div id="perguntas"></div>
+<script>
+  const modo = new URLSearchParams(location.search);
+  const base = document.getElementById('base');
+  const raiz = modo.has('sombra') ? base.attachShadow({ mode: modo.get('sombra') }) : base;
+  if (!modo.has('fechado')) {
+    raiz.innerHTML = '<div class="chat-container"><button id="aba" class="zoomkit-conversation-controls__item--recipient" aria-pressed="false">Privada</button><div class="chat-container__chat-list"><div class="chat-item__chat-info"><div data-testid="virtuoso-scroller" style="height:200px;overflow-y:auto"><div data-testid="virtuoso-item-list" id="lista"></div></div></div></div></div>';
+  }
+  let n = 0;
+  // Sem nome = continuação da mensagem anterior, como o Zoom agrupa.
+  // Desenha o cabeçalho depois do texto, como numa renderização lenta.
+  window.cabecalho = (n, nome, destino) => raiz.querySelectorAll('.chat-item-container')[n].insertAdjacentHTML('afterbegin',
+    `<div><span class="chat-item__sender">${nome}</span> <span class="chat-item__receiver">${destino}</span></div>`);
+  window.sumir = (n) => { for (let i = 0; i < n; i++) raiz.querySelector('.chat-item-container').remove(); };
+  window.abaPrivada = (sim) => raiz.querySelector('#aba').setAttribute('aria-pressed', sim);
+  let ultimo = {};
+  // Sem nome = continuação. orfa = o cabeçalho ficou fora da parte desenhada. semRotulo = Zoom sem aria-label.
+  window.falar = ({ id, nome, destino, html, pergunta, orfa, semRotulo }) => {
+    id ??= `m${++n}`;
+    const el = document.createElement('div');
+    if (pergunta) {
+      el.className = 'q-a-question';
+      el.dataset.id = id;
+      el.innerHTML = `<span class="q-a-question__q-owner-name">${nome}</span><div class="q-a-question__question-content">${html}</div>`;
+      document.getElementById('perguntas').append(el);
+      return;
+    }
+    if (nome) ultimo = { nome, destino };
+    const lista = raiz.querySelector('#lista');
+    const pos = lista.children.length;
+    el.innerHTML = `<div class="chat-item-container chat-item-container--zoomkit-text" id="chat-item-container-${pos}">
+      <div class="chat-item-position">
+        ${nome && !orfa ? `<div class="new-chat-item__chat-info-header"><span class="chat-item__sender" data-name="${nome}">${nome}</span>
+          ${semRotulo && destino ? `<span class="chat-item__receiver">${destino}</span>` : ''}<span class="new-chat-item__chat-info-time-stamp">10:00</span></div>` : ''}
+        <div class="new-chat-message__container" id="chat-message-content-${pos}" role="article"><div class="new-chat-message__content"><div class="chat-rtf-box__display">
+          <div class="new-chat-message__text-box new-chat-message__text-content">
+            <div class="chat-rich-text"><div class="chat-rich-text__line"><span>${html}</span></div></div>
+            <div class="new-chat-message__options"><button aria-label="Responder"></button><button><img alt="clap" src=""></button><button><img alt="heart" src=""></button></div>
+          </div></div></div></div></div></div>`;
+    const caixa = el.firstChild;
+    if (id) {
+      caixa.dataset.id = id;
+      el.querySelector('.new-chat-message__text-box').id = id;
+    }
+    if (!semRotulo && ultimo.destino) {
+      const texto = el.querySelector('.chat-rich-text').textContent;
+      el.querySelector('[role=article]').setAttribute('aria-label', `${ultimo.nome} Para ${ultimo.destino.replace(/^(to|para) /i, '')}, 10:00, ${texto}`);
+    }
+    lista.append(el);
+  };
+</script>
