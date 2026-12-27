@@ -10,6 +10,7 @@ export default function Moderadores(p: { base: string | null; sugerido: string; 
   const [numero, setNumero] = useState<string | null>(null); // null = ainda usando o sugerido
   const [aviso, setAviso] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [cancelar, setCancelar] = useState<string | null>(null);
   const { base, aoFalhar } = p;
   const sugerido = /^\d+$/.test(p.sugerido) ? p.sugerido : '';
 
@@ -71,16 +72,25 @@ export default function Moderadores(p: { base: string | null; sugerido: string; 
         <button disabled={ocupado}>Criar link do moderador</button>
       </form>
       <p className="fraco texto" role="status">{aviso}</p>
-      <ul className="lista">
+      <ul className="acessos">
         {lista.map((a) => (
-          <li key={a.id} className="aviso neutro" data-acesso={a.id}>
+          <li key={a.id} data-acesso={a.id}>
             <span><strong>{a.nome || 'Moderador'}</strong> · {a.numero} · até {dataHora(a.expiraEm)}</span>
             <div className="acoes">
               <button onClick={() => copiar(a)}>Copiar link</button>
-              <button disabled={ocupado} onClick={() => fazer(async () => {
-                await pedir(`/api/acessos?id=${a.id}`, 'DELETE');
-                setAviso('Acesso cancelado.');
-              })}>Cancelar acesso</button>
+              {cancelar !== a.id ? <button onClick={() => setCancelar(a.id)}>Cancelar acesso</button> : (
+                <>
+                  <button className="perigo" disabled={ocupado} onClick={(e) => {
+                    if (e.detail > 1) return;
+                    fazer(async () => {
+                      await pedir(`/api/acessos?id=${a.id}`, 'DELETE');
+                      setCancelar(null);
+                      setAviso('Acesso cancelado.');
+                    });
+                  }}>Cancelar de vez</button>
+                  <button onClick={() => setCancelar(null)}>Manter</button>
+                </>
+              )}
             </div>
           </li>
         ))}

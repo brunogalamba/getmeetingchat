@@ -45,6 +45,10 @@ Para outra pessoa escolher o que vai ao ar, sem acesso às configurações:
 - **Cancelar acesso** corta o link em segundos.
 - O GC é um só: se duas pessoas colocarem mensagens no ar quase juntas, vale a última.
 
+## Atalhos de teclado
+
+Valem nos dois painéis, com o cursor fora dos campos de texto: setas para cima e para baixo escolhem a mensagem; **Enter** mostra a prévia e, de novo, coloca no ar; **Esc** desiste; **G** guarda; **D** descarta; **E** edita.
+
 ## Dados e segurança
 
 - Mensagens e nomes ficam no servidor por até 24 horas após a última atividade, ou até você apagar. Para guardar o histórico, use **Baixar JSON** logo após o evento.

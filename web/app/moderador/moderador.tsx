@@ -1,15 +1,16 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import type { Mensagem, RespostaModerador } from '../../lib/tipos.ts';
-import { Aviso, ErroApi, Fila, NoArAgora, pedir, Topo, useAcoes } from '../painel/partes.tsx';
+import { Alertas, Atalhos, Aviso, ErroApi, Monitor, pedir, Sinais, useAcoes, type Previa, type Sinal } from '../painel/partes.tsx';
+import Decisao from './decisao.tsx';
 
-function situacaoZoom(d: RespostaModerador): { ok: boolean; texto: string } {
+function situacaoZoom(d: RespostaModerador): Sinal {
   const s = d.sinal;
   if (!s || d.agora - s.em > 30_000 || s.estado === 'sem-reuniao') {
-    return { ok: false, texto: 'Zoom: esta reunião não está sendo capturada agora. Se ela já começou, avise o operador.' };
+    return { ok: false, curto: 'Sem Zoom', texto: 'Zoom: esta reunião não está sendo capturada agora. Se ela já começou, avise o operador.' };
   }
-  if (s.estado !== 'capturando') return { ok: false, texto: 'Zoom: o chat não está aberto na captura. Avise o operador.' };
-  return { ok: true, texto: 'Zoom: capturando esta reunião' };
+  if (s.estado !== 'capturando') return { ok: false, curto: 'Chat fechado', texto: 'Zoom: o chat não está aberto na captura. Avise o operador.' };
+  return { ok: true, curto: 'Zoom', texto: '' };
 }
 
 export default function Moderador() {
@@ -17,6 +18,7 @@ export default function Moderador() {
   const [fila, setFila] = useState<Mensagem[]>([]);
   const [offline, setOffline] = useState(false);
   const [fim, setFim] = useState('');
+  const [previa, setPrevia] = useState<Previa>(null);
   const chave = useRef('');
   const acordar = useRef<() => void>(() => {});
   const encerrar = () => setFim('Este link foi cancelado ou venceu. Peça um novo ao operador.');
@@ -83,7 +85,7 @@ export default function Moderador() {
 
   if (fim || !dados) {
     return (
-      <main className="painel">
+      <main className="espera">
         <h1>Painel do Moderador</h1>
         <p role="status">{fim || (offline ? 'Sem conexão com o servidor. Tentando de novo…' : 'Carregando…')}</p>
       </main>
@@ -91,14 +93,22 @@ export default function Moderador() {
   }
 
   const enviar = (corpo: object) => pedir('/api/moderador', 'POST', corpo, chave.current);
+  const zoom = situacaoZoom(dados);
   return (
-    <main className="painel">
-      <Topo titulo="Painel do Moderador" zoom={situacaoZoom(dados)} offline={offline} />
-      <NoArAgora estado={dados.estado} oculto={dados.estado.deOutra} tirando={tirando} tirar={() => tirar(() => enviar({ acao: 'tirar', exibicao: dados.estado.exibicao }))} />
-      <div className="fraco">Reunião {dados.numero}</div>
-      {dados.reuniao
-        ? <Fila reuniao={dados.reuniao} fila={fila} ocupado={ocupado} rascunhos={rascunhos} acao={(d) => agir(() => enviar({ reuniao: dados.reuniao, ...d }))} />
-        : <p className="fraco">Nenhuma mensagem ainda. Elas aparecem aqui assim que o chat da reunião começar.</p>}
+    <main className="painel uma-por-vez">
+      <header className="topo">
+        <h1>Painel do Moderador</h1>
+        <span className="fraco">Reunião {dados.numero}</span>
+        <Sinais zoom={zoom} offline={offline} />
+      </header>
+      <Decisao reuniao={dados.reuniao ?? ''} fila={fila} ocupado={ocupado} rascunhos={rascunhos} aoArmar={setPrevia}
+        avisos={`${zoom.texto}|${offline}`} acao={(d) => agir(() => enviar({ reuniao: dados.reuniao, ...d }))} />
+      <aside className="lado">
+        <Monitor estado={dados.estado} previa={previa} oculto={dados.estado.deOutra} tirando={tirando}
+          tirar={() => tirar(() => enviar({ acao: 'tirar', exibicao: dados.estado.exibicao }))} />
+        <Alertas zoom={zoom} offline={offline} />
+        <Atalhos />
+      </aside>
       <Aviso erro={erro} fechar={limparErro} />
     </main>
   );

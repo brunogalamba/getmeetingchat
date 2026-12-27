@@ -1,22 +1,22 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Mensagem, RespostaPainel, Reuniao } from '../../lib/tipos.ts';
+import Lista from './lista.tsx';
 import Moderadores from './moderadores.tsx';
-import { Aviso, dataHora, ErroApi, Fila, NoArAgora, pedir, Topo, useAcoes } from './partes.tsx';
+import { Alertas, Atalhos, Aviso, dataHora, ErroApi, Monitor, pedir, Sinais, useAcoes, type Previa, type Sinal } from './partes.tsx';
 
 const nomeReuniao = (r: Reuniao) =>
   r.titulo || (r.numero === 'sem-numero' ? 'Reunião sem número' : `Reunião ${r.numero}`);
 
-function situacaoZoom(d: RespostaPainel): { ok: boolean; texto: string } {
+function situacaoZoom(d: RespostaPainel): Sinal {
   const s = d.sinal;
-  if (!s || d.agora - s.em > 30_000) {
-    return { ok: false, texto: 'Zoom: sem sinal da extensão. Abra a reunião no Chrome e confira o GetMeetingChat.' };
-  }
-  if (s.estado === 'sem-reuniao') return { ok: false, texto: 'Zoom: nenhuma reunião aberta no Chrome.' };
-  if (s.estado === 'chat-fechado') return { ok: false, texto: 'Zoom: chat fechado. Abra o chat na janela da reunião.' };
-  if (s.estado === 'chat-privado') return { ok: false, texto: 'Zoom: conversa privada aberta. Volte para a aba Todos do chat, senão as públicas não chegam.' };
-  if (!s.numero) return { ok: false, texto: 'Zoom: capturando, mas sem identificar o número da reunião.' };
-  return { ok: true, texto: `Zoom: capturando a reunião ${s.numero}${s.pendentes ? `, ${s.pendentes} aguardando envio` : ''}` };
+  const ruim = (curto: string, texto: string) => ({ ok: false, curto, texto: `Zoom: ${texto}` });
+  if (!s || d.agora - s.em > 30_000) return ruim('Sem Zoom', 'sem sinal da extensão. Abra a reunião no Chrome e confira o GetMeetingChat.');
+  if (s.estado === 'sem-reuniao') return ruim('Sem Zoom', 'nenhuma reunião aberta no Chrome.');
+  if (s.estado === 'chat-fechado') return ruim('Chat fechado', 'chat fechado. Abra o chat na janela da reunião.');
+  if (s.estado === 'chat-privado') return ruim('Chat privado', 'conversa privada aberta. Volte para a aba Todos do chat, senão as públicas não chegam.');
+  if (!s.numero) return ruim('Zoom', 'capturando, mas sem identificar o número da reunião.');
+  return { ok: true, curto: s.pendentes ? `Zoom, ${s.pendentes} na espera` : `Zoom ${s.numero}`, texto: '' };
 }
 
 export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: string | null }) {
@@ -27,6 +27,7 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
   const [offline, setOffline] = useState(false);
   const [expirou, setExpirou] = useState(false);
   const [outra, setOutra] = useState<Reuniao | null>(null);
+  const [previa, setPrevia] = useState<Previa>(null);
 
   // Valores lidos dentro do ciclo de consultas, fora do ritmo do React.
   const atual = useRef<string | null>(null);
@@ -137,7 +138,7 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
 
   if (!dados) {
     return (
-      <main className="painel">
+      <main className="espera">
         <h1>GetMeetingChat</h1>
         <p>{expirou ? <a href="/entrar">Sessão encerrada. Entrar de novo</a> : offline ? 'Sem conexão com o servidor. Tentando de novo…' : 'Carregando…'}</p>
       </main>
@@ -147,65 +148,68 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
   const zoom = situacaoZoom(dados);
   const reuniao = lista.find((r) => r.id === escolhida) ?? null;
   const origemNoAr = lista.find((r) => r.id === dados.estado.reuniao);
+  const avisos = [zoom.texto, offline, expirou, outra?.id].join('|');
   return (
-    <main className="painel">
-      <Topo titulo="GetMeetingChat" zoom={zoom} offline={offline} />
-
-      {expirou && <div className="aviso" role="alert"><span>Sua sessão encerrou.</span><a href="/entrar">Entrar de novo</a></div>}
-
-      <NoArAgora estado={dados.estado} tirando={tirando}
-        de={dados.estado.reuniao !== escolhida && origemNoAr ? nomeReuniao(origemNoAr) : undefined}
-        tirar={() => tirar(() => pedir('/api/estado', 'POST', { acao: 'tirar' }))} />
-
-      {outra && (
-        <div className="aviso" role="status">
-          <span>Chegou mensagem em outra reunião: {nomeReuniao(outra)}, início {dataHora(outra.inicio)}.</span>
-          <button onClick={() => escolher(outra.id)}>Ver essa reunião</button>
-        </div>
-      )}
-
-      {reuniao ? (
-        <>
-          <section className="reuniao">
-            <label className="campo">Reunião
-              <select value={reuniao.id} onChange={(e) => escolher(e.target.value)}>
-                {lista.map((r) => <option key={r.id} value={r.id}>{nomeReuniao(r)}{r.titulo && ` · ${r.numero}`} · {dataHora(r.inicio)}</option>)}
-              </select>
-            </label>
-            <label className="campo">Título
-              <input key={`${reuniao.id}|${reuniao.titulo}`} defaultValue={reuniao.titulo} maxLength={100} placeholder="Dê um título"
-                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                onFocus={(e) => { tituloAntes.current = e.target.value; }}
-                onBlur={(e) => { if (e.target.value !== tituloAntes.current) salvarTitulo(reuniao.id, e.target.value.trim()); }} />
-            </label>
-          </section>
-          {reuniao.numero === 'sem-numero' && (
-            <p className="alerta-texto">O número desta reunião não foi identificado. Mensagens de reuniões diferentes podem estar misturadas aqui.</p>
-          )}
-
-          <Fila reuniao={reuniao.id} fila={fila} ocupado={ocupado} rascunhos={rascunhos} acao={acao} />
-        </>
-      ) : <p className="fraco">Nenhuma reunião ainda. Ela aparece aqui quando a extensão enviar a primeira mensagem.</p>}
-
-      <details className="bloco">
-        <summary>Moderadores</summary>
-        <Moderadores base={baseGc} sugerido={dados.sinal?.numero ?? reuniao?.numero ?? ''} aoFalhar={falhou} />
-      </details>
-
-      <details className="bloco">
-        <summary>GC, histórico e configurações</summary>
-        <Configuracoes key={`${dados.config.cor}|${dados.config.segundos}`} cor={dados.config.cor} segundos={dados.config.segundos}
-          ocupado={ocupado} salvar={(c) => agir(() => pedir('/api/estado', 'POST', { acao: 'configurar', ...c }))} />
-        <Links chaveGc={chaveGc} baseGc={baseGc} />
+    <main className="painel operador">
+      <header className="topo">
+        <h1>GetMeetingChat</h1>
         {reuniao && (
-          <div className="acoes" style={{ marginTop: 12 }}>
-            <button onClick={() => { location.href = `/api/exportar?reuniao=${reuniao.id}`; }}>Baixar JSON</button>
-            <Apagar key={reuniao.id} nome={nomeReuniao(reuniao)} ocupado={ocupado} apagar={async () => {
-              if (await agir(() => pedir(`/api/reunioes?reuniao=${reuniao.id}`, 'DELETE'))) escolher(null);
-            }} />
+          <div className="reuniao">
+            <select aria-label="Reunião" value={reuniao.id} onChange={(e) => escolher(e.target.value)}>
+              {lista.map((r) => <option key={r.id} value={r.id}>{nomeReuniao(r)}{r.titulo && ` · ${r.numero}`} · {dataHora(r.inicio)}</option>)}
+            </select>
+            <input key={`${reuniao.id}|${reuniao.titulo}`} aria-label="Título" defaultValue={reuniao.titulo} maxLength={100} placeholder="Dê um título"
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+              onFocus={(e) => { tituloAntes.current = e.target.value; }}
+              onBlur={(e) => { if (e.target.value !== tituloAntes.current) salvarTitulo(reuniao.id, e.target.value.trim()); }} />
           </div>
         )}
-      </details>
+        <Sinais zoom={zoom} offline={offline} />
+      </header>
+
+      <section className="fila" aria-label="Mensagens">
+        {reuniao
+          ? <Lista reuniao={reuniao.id} fila={fila} ocupado={ocupado} rascunhos={rascunhos} acao={acao} aoArmar={setPrevia} avisos={avisos} />
+          : <p className="vazio">Nenhuma reunião ainda. Ela aparece aqui quando a extensão enviar a primeira mensagem.</p>}
+      </section>
+
+      <aside className="lado">
+        <Monitor estado={dados.estado} previa={previa} tirando={tirando}
+          de={dados.estado.reuniao !== escolhida && origemNoAr ? nomeReuniao(origemNoAr) : undefined}
+          tirar={() => tirar(() => pedir('/api/estado', 'POST', { acao: 'tirar' }))} />
+        <Alertas zoom={zoom} offline={offline}>
+          {expirou && <p>Sua sessão encerrou. <a href="/entrar">Entrar de novo</a></p>}
+          {outra && (
+            <p>
+              Chegou mensagem em outra reunião: {nomeReuniao(outra)}, início {dataHora(outra.inicio)}.
+              <button onClick={() => escolher(outra.id)}>Ver essa reunião</button>
+            </p>
+          )}
+          {reuniao?.numero === 'sem-numero' && <p>O número desta reunião não foi identificado. Mensagens de reuniões diferentes podem estar misturadas aqui.</p>}
+        </Alertas>
+        <details>
+          <summary>Aparência e tempo do GC</summary>
+          <Configuracoes key={`${dados.config.cor}|${dados.config.segundos}`} cor={dados.config.cor} segundos={dados.config.segundos}
+            ocupado={ocupado} salvar={(c) => agir(() => pedir('/api/estado', 'POST', { acao: 'configurar', ...c }))} />
+        </details>
+        <details>
+          <summary>Moderadores</summary>
+          <Moderadores base={baseGc} sugerido={dados.sinal?.numero ?? reuniao?.numero ?? ''} aoFalhar={falhou} />
+        </details>
+        <details>
+          <summary>Links do GC e histórico</summary>
+          <Links chaveGc={chaveGc} baseGc={baseGc} />
+          {reuniao && (
+            <div className="acoes">
+              <button onClick={() => { location.href = `/api/exportar?reuniao=${reuniao.id}`; }}>Baixar JSON</button>
+              <Apagar key={reuniao.id} nome={nomeReuniao(reuniao)} ocupado={ocupado} apagar={async () => {
+                if (await agir(() => pedir(`/api/reunioes?reuniao=${reuniao.id}`, 'DELETE'))) escolher(null);
+              }} />
+            </div>
+          )}
+        </details>
+        <Atalhos />
+      </aside>
 
       <Aviso erro={erro} fechar={limparErro} />
     </main>
@@ -220,7 +224,7 @@ function Configuracoes(p: { cor: string; segundos: number; ocupado: boolean; sal
     <form onSubmit={(e) => { e.preventDefault(); p.salvar({ cor, segundos: Number(segundos) }); }}>
       <div className="config">
         <label className="campo">Cor da faixa<input type="color" value={cor} onChange={(e) => setCor(e.target.value)} /></label>
-        <label className="campo">Sai sozinho após (segundos, 0 = manual)
+        <label className="campo">Sai sozinho após (s, 0 = manual)
           <input type="number" min={0} max={3600} step={1} required value={segundos} onChange={(e) => setSegundos(e.target.value)} />
         </label>
       </div>
@@ -247,8 +251,8 @@ function Links({ chaveGc, baseGc }: { chaveGc: string; baseGc: string | null }) 
   return (
     <>
       <div className="acoes">
-        <button onClick={() => copiar('')}>Copiar link do GC (fundo verde)</button>
-        <button onClick={() => copiar('&fundo=transparente')}>Copiar link do GC (transparente)</button>
+        <button onClick={() => copiar('')}>Copiar link com fundo verde</button>
+        <button onClick={() => copiar('&fundo=transparente')}>Copiar link transparente</button>
       </div>
       <p className="fraco texto" role="status">{copiado}</p>
     </>
@@ -259,7 +263,7 @@ function Apagar(p: { nome: string; ocupado: boolean; apagar: () => void }) {
   const [aberto, setAberto] = useState(false);
   if (!aberto) return <button onClick={() => setAberto(true)}>Apagar esta reunião</button>;
   return (
-    <div className="aviso" style={{ flexBasis: '100%' }}>
+    <div className="aviso">
       <span>Apagar {p.nome} e todas as mensagens? Não dá para desfazer. Baixe o JSON antes se quiser guardar o histórico.</span>
       <div className="acoes">
         <button className="perigo" disabled={p.ocupado} onClick={p.apagar}>Apagar de vez</button>

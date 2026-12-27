@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { corDoNome } from '../../lib/cor.ts';
 import type { EstadoPublico } from '../../lib/tipos.ts';
 
 const DESLIZE = 450;
@@ -8,11 +9,6 @@ const LETRA_MAX = 2.5; // vw
 const LETRA_MIN = 0.7;
 
 type Tela = { exibicao: string; nome: string; texto: string };
-
-function corDoNome(cor: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16));
-  return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? '#000' : '#fff';
-}
 
 const espera = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 

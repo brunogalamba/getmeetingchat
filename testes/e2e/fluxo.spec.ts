@@ -87,7 +87,7 @@ test('do Zoom ao GC, com privadas barradas e sem duplicar ao recarregar', async 
   const q2 = await quadroDe(pagina);
   for (const f of falas) await falar(q2, f);
   await painel.waitForTimeout(3000);
-  await expect(painel.getByRole('tab', { name: 'Novas' })).toHaveText('Novas (3)');
+  await expect(painel.getByRole('tab', { name: 'Novas' })).toHaveText('Novas 3');
   await expect(painel.locator('.reuniao select').locator('option').filter({ hasText: '111111111' })).toHaveCount(1);
 
   await painel.getByRole('button', { name: 'Tirar do ar' }).click();
@@ -102,7 +102,7 @@ test('clique duplo não coloca a mensagem seguinte no ar', async () => {
   await expect(cartao(painel, 'segunda')).toBeVisible();
   await cartao(painel, 'primeira').getByRole('button', { name: 'Colocar no ar' }).dblclick();
   await painel.waitForTimeout(2000);
-  await expect(painel.getByLabel('No ar agora')).toContainText('primeira');
+  await expect(painel.getByLabel('Monitor do GC')).toContainText('primeira');
   await expect(cartao(painel, 'segunda')).toBeVisible();
 });
 
@@ -117,14 +117,14 @@ test('reuniões separadas, aviso sem troca automática e JSON', async () => {
   await expect(cartao(painel, 'da reunião três')).toBeVisible();
   await expect(cartao(painel, 'da reunião quatro')).toHaveCount(0);
 
-  await painel.getByText('GC, histórico e configurações').click();
+  await painel.getByText('Links do GC e histórico').click();
   const [baixado] = await Promise.all([painel.waitForEvent('download'), painel.getByRole('button', { name: 'Baixar JSON' }).click()]);
   expect(baixado.suggestedFilename()).toMatch(/^reuniao-333333333-\d{8}-\d{4}\.json$/);
   const j = JSON.parse(readFileSync(await baixado.path(), 'utf8'));
   expect(j.numero).toBe('333333333');
   expect(j.mensagens).toHaveLength(1);
   expect(j.mensagens[0]).toMatchObject({ nome: 'Ana', texto: 'da reunião três: çãé 🎉', situacao: 'nova', foiAoArEm: null });
-  await painel.getByText('GC, histórico e configurações').click();
+  await painel.getByText('Links do GC e histórico').click();
 
   await painel.getByRole('button', { name: 'Ver essa reunião' }).click();
   await expect(cartao(painel, 'da reunião quatro')).toBeVisible();
@@ -147,9 +147,11 @@ test('edição em andamento sobrevive à chegada de mensagens; destino incerto p
   await painel.waitForTimeout(600);
   await c.getByRole('button', { name: 'Colocar no ar' }).click();
   await painel.waitForTimeout(1700);
-  await expect(painel.getByLabel('No ar agora')).not.toContainText('texto corrigido');
+  await expect(painel.getByRole('heading', { name: 'Prévia, ainda fora do ar' })).toBeVisible();
+  await expect(painel.getByRole('tab', { name: 'Exibidas' })).toHaveText('Exibidas 0');
   await c.getByRole('button', { name: 'Confirmar' }).click();
-  await expect(painel.getByLabel('No ar agora')).toContainText('texto corrigido');
+  await expect(painel.getByRole('heading', { name: 'No ar agora' })).toBeVisible();
+  await expect(painel.getByLabel('Monitor do GC')).toContainText('texto corrigido');
 });
 
 test('moderador: link por reunião, aprova sem sessão e perde o acesso ao cancelar', async () => {
@@ -174,29 +176,59 @@ test('moderador: link por reunião, aprova sem sessão e perde o acesso ao cance
     const enderecos: string[] = [];
     mod.on('request', (r) => enderecos.push(r.url()));
     await mod.goto(link);
-    await expect(cartao(mod, 'mod um')).toBeVisible();
+    // Uma mensagem por vez; as outras só no resumo.
+    const decisao = mod.locator('article[data-mensagem]');
+    await expect(decisao).toContainText('mod um');
+    await expect(decisao).toHaveCount(1);
     expect(enderecos.join()).not.toContain(link.split('#')[1]);
     for (const t of ['Baixar JSON', 'Cor da faixa', 'Copiar link', 'Título', 'Criar link']) await expect(mod.getByText(t)).toHaveCount(0);
     expect(await mod.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
     await mod.screenshot({ path: '.tmp/moderador-375.png' });
 
-    await cartao(mod, 'mod um').getByRole('button', { name: 'Colocar no ar' }).click();
-    await expect(painel.getByLabel('No ar agora')).toContainText('mod um', { timeout: 5000 });
+    await falar(quadro, { html: `mod quatro ${'palavra '.repeat(230)}` });
+    await expect(mod.getByRole('tab', { name: 'Novas' })).toHaveText('Novas 4');
+    await expect(decisao).toContainText('mod um'); // chegada não troca a que está em decisão
+    await expect(mod.getByText('1 de 4, 1 nova no fim')).toBeVisible();
+    await mod.getByRole('button', { name: 'Colocar no ar' }).dblclick();
+    await expect(painel.getByLabel('Monitor do GC')).toContainText('mod um', { timeout: 5000 });
     await expect(cartao(painel, 'mod um')).toHaveCount(0);
     // A lista do operador subiu por ação do moderador: os botões travam um instante e voltam.
     await expect(cartao(painel, 'mod dois').getByRole('button', { name: 'Colocar no ar' })).toBeEnabled();
     await painel.screenshot({ path: '.tmp/painel-moderadores.png', fullPage: true });
 
-    await mod.waitForTimeout(600);
-    await cartao(mod, 'mod dois').getByRole('button', { name: 'Editar' }).click();
+    await expect(decisao).toContainText('mod dois'); // o clique duplo não pegou a seguinte
+    await expect(mod.getByLabel('Monitor do GC')).toContainText('mod um');
+    await mod.screenshot({ path: '.tmp/moderador-noar-375.png' });
+    await mod.getByRole('button', { name: 'Editar' }).click();
     await mod.getByLabel('Mensagem', { exact: true }).fill('mod dois corrigida');
     await mod.getByRole('button', { name: 'Salvar' }).click();
     await expect(cartao(painel, 'mod dois corrigida')).toBeVisible();
-    await mod.waitForTimeout(600);
-    await cartao(mod, 'mod três').getByRole('button', { name: 'Descartar' }).click();
-    await expect(painel.getByRole('tab', { name: 'Descartadas' })).toHaveText('Descartadas (1)');
+    await expect(decisao.locator('.texto')).toHaveText('mod dois corrigida');
+    await mod.getByRole('button', { name: 'ver fila' }).or(mod.getByRole('button', { name: 'no fim' })).click();
+    await mod.screenshot({ path: '.tmp/moderador-fila-375.png' });
+    await mod.locator('.resumo li button').filter({ hasText: 'mod quatro' }).click();
+    await mod.setViewportSize({ width: 375, height: 600 }); // texto longo em tela baixa: os botões continuam à mão
+    await expect(mod.getByRole('button', { name: 'Descartar' })).toBeInViewport({ ratio: 1 });
+    expect(await mod.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    await mod.screenshot({ path: '.tmp/moderador-longa-375.png' });
+    await mod.getByRole('button', { name: 'Mensagem anterior' }).click();
+    await expect(decisao).toContainText('mod três');
+    await mod.getByRole('button', { name: 'Descartar' }).click();
+    await expect(painel.getByRole('tab', { name: 'Descartadas' })).toHaveText('Descartadas 1');
+    await mod.getByRole('button', { name: 'Desfazer' }).click();
+    await expect(painel.getByRole('tab', { name: 'Descartadas' })).toHaveText('Descartadas 0');
+    await expect(cartao(painel, 'mod três')).toBeVisible();
+
+    // O operador trata a que está em decisão: entra a seguinte, com os botões travados um instante.
+    const emDecisao = (await decisao.locator('.texto').innerText()).trim();
+    await cartao(painel, emDecisao).getByRole('button', { name: 'Guardar' }).click();
+    await expect(decisao).not.toContainText(emDecisao);
+    expect(await mod.getByRole('button', { name: 'Colocar no ar' }).isDisabled()).toBe(true);
+    await expect(mod.getByRole('button', { name: 'Colocar no ar' })).toBeEnabled();
+    await mod.setViewportSize({ width: 1280, height: 800 });
+    await mod.screenshot({ path: '.tmp/moderador-1280.png' });
     await mod.getByRole('button', { name: 'Tirar do ar' }).click();
-    await expect(painel.getByText('Nada no ar.')).toBeVisible();
+    await expect(painel.getByRole('heading', { name: 'Nada no ar' })).toBeVisible();
 
     // A chave do moderador não abre o resto.
     const headers = { Authorization: `Bearer ${link.split('#')[1]}` };
@@ -205,8 +237,9 @@ test('moderador: link por reunião, aprova sem sessão e perde o acesso ao cance
     }
 
     await painel.locator('[data-acesso]').filter({ hasText: 'Bia' }).getByRole('button', { name: 'Cancelar acesso' }).click();
+    await painel.getByRole('button', { name: 'Cancelar de vez' }).click();
     await expect(mod.getByText('Este link foi cancelado ou venceu')).toBeVisible();
-    await expect(cartao(mod, 'mod dois')).toHaveCount(0);
+    await expect(decisao).toHaveCount(0);
     const r = await mod.request.post(`${BASE}/api/moderador`, { headers, data: { acao: 'tirar' } });
     expect(r.status()).toBe(401);
     await mod.goto(`${BASE}/moderador`);
@@ -215,6 +248,81 @@ test('moderador: link por reunião, aprova sem sessão e perde o acesso ao cance
     await nav.close();
   }
   await painel.getByText('Moderadores', { exact: true }).click();
+});
+
+test('teclado: dois toques para o ar, desfazer e nada enquanto digita', async () => {
+  const { quadro } = await abrirZoom(ctx, '161616161');
+  for (const t of ['tecla um', 'tecla dois', 'tecla três']) await falar(quadro, { id: t.replace(' ', ''), nome: 'Ana', destino: 'Todos', html: t });
+  await escolher('161616161');
+  await expect(cartao(painel, 'tecla três')).toBeVisible();
+  await painel.locator('.topo h1').click();
+  await painel.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+  await painel.waitForTimeout(800);
+  const monitor = painel.getByLabel('Monitor do GC');
+  await painel.keyboard.press('ArrowDown');
+  await expect(cartao(painel, 'tecla dois')).toHaveAttribute('aria-current', 'true');
+
+  await painel.keyboard.press('Enter');
+  await expect(monitor).toContainText('Prévia, ainda fora do ar');
+  await expect(monitor).toContainText('tecla dois');
+  await painel.screenshot({ path: '.tmp/painel-previa.png' });
+  await painel.keyboard.press('Escape');
+  await expect(monitor).not.toContainText('tecla dois');
+  await painel.keyboard.press('Enter');
+  await painel.keyboard.press('Enter'); // rápido demais: é o mesmo gesto
+  await painel.waitForTimeout(1800);
+  await expect(cartao(painel, 'tecla dois')).toBeVisible();
+  await painel.keyboard.press('Enter');
+  await expect(cartao(painel, 'tecla dois')).toHaveCount(0);
+  await expect(painel.getByRole('heading', { name: 'No ar agora' })).toBeVisible();
+  await expect(monitor).toContainText('tecla dois');
+
+  await expect(cartao(painel, 'tecla três')).toHaveAttribute('aria-current', 'true'); // entra a que ocupou o lugar
+  await painel.waitForTimeout(1300);
+  await painel.keyboard.press('d');
+  await expect(painel.getByRole('tab', { name: 'Descartadas' })).toHaveText('Descartadas 1');
+  await painel.getByRole('button', { name: 'Desfazer' }).click();
+  await expect(cartao(painel, 'tecla três')).toBeVisible();
+
+  // Com o botão em foco, Enter também só mostra a prévia.
+  await painel.waitForTimeout(1300);
+  await cartao(painel, 'tecla três').getByRole('button', { name: 'Colocar no ar' }).focus();
+  await painel.keyboard.press('Enter');
+  await expect(painel.getByRole('heading', { name: 'Prévia, ainda fora do ar' })).toBeVisible();
+  await expect(cartao(painel, 'tecla três')).toBeVisible();
+  await painel.keyboard.press('Escape');
+
+  // Outro aparelho guarda a mensagem que está sendo corrigida: a digitação não vira atalho.
+  await cartao(painel, 'tecla três').getByRole('button', { name: 'Editar' }).click();
+  await expect(painel.getByLabel('Mensagem', { exact: true })).toBeFocused();
+  await painel.keyboard.type('d');
+  const reuniao = await painel.locator('.reuniao select').inputValue();
+  const id = await painel.locator('li[data-mensagem]').filter({ has: painel.locator('form') }).getAttribute('data-mensagem');
+  expect((await painel.request.patch(`${BASE}/api/mensagens`, { data: { acao: 'guardar', reuniao, id }, headers: { Origin: BASE } })).ok()).toBe(true);
+  for (let i = 0; i < 14; i++) {
+    await painel.keyboard.press('d');
+    await painel.waitForTimeout(200);
+  }
+  await expect(painel.getByRole('tab', { name: 'Guardadas' })).toHaveText('Guardadas 1');
+  await expect(painel.getByRole('tab', { name: 'Novas' })).toHaveText('Novas 1');
+  await expect(painel.getByRole('tab', { name: 'Descartadas' })).toHaveText('Descartadas 0');
+
+  // Texto cortado na lista: o primeiro clique mostra inteiro, sem pôr no ar.
+  await falar(quadro, { id: 'longa', nome: 'Ana', destino: 'Todos', html: `longa ${'palavra '.repeat(80)}` });
+  await expect(cartao(painel, 'longa')).toBeVisible();
+  await painel.waitForTimeout(800);
+  await cartao(painel, 'longa').getByRole('button', { name: 'Colocar no ar' }).click();
+  await expect(painel.getByRole('heading', { name: 'Prévia, ainda fora do ar' })).toBeVisible();
+  await cartao(painel, 'longa').getByRole('button', { name: 'Confirmar' }).click();
+  await expect(monitor.getByRole('heading', { name: 'No ar agora' })).toBeVisible();
+  await expect(monitor).toContainText('longa');
+
+  await painel.getByLabel('Título').click();
+  await painel.keyboard.type('gd');
+  await painel.waitForTimeout(800);
+  await expect(painel.getByRole('tab', { name: 'Novas' })).toHaveText('Novas 1');
+  await painel.getByRole('button', { name: 'Tirar do ar' }).click();
+  await expect(painel.getByRole('heading', { name: 'Nada no ar' })).toBeVisible();
 });
 
 test('servidor fora do ar: a extensão guarda e reenvia', async () => {
@@ -310,7 +418,7 @@ test('GC: fundo, texto longo, saída automática sem internet e chave inválida'
   await gc.waitForTimeout(600);
   await gc.screenshot({ path: '.tmp/gc-longo.png' });
 
-  await painel.getByText('GC, histórico e configurações').click();
+  await painel.getByText('Aparência e tempo do GC').click();
   await painel.getByLabel('Sai sozinho após').fill('4');
   await painel.getByRole('button', { name: 'Salvar configurações' }).click();
   await painel.waitForTimeout(800);
@@ -335,7 +443,7 @@ test('GC: fundo, texto longo, saída automática sem internet e chave inválida'
   await painel.getByLabel('Sai sozinho após').fill('3');
   await painel.getByRole('button', { name: 'Salvar configurações' }).click();
   await expect(gc.locator('.gc')).toHaveCount(0, { timeout: 10_000 });
-  await expect(painel.getByText('Nada no ar.')).toBeVisible();
+  await expect(painel.getByRole('heading', { name: 'Nada no ar' })).toBeVisible();
   await painel.waitForTimeout(600);
   await painel.getByLabel('Sai sozinho após').fill('0');
   await painel.getByRole('button', { name: 'Salvar configurações' }).click();
@@ -389,7 +497,7 @@ test('painel cabe em 375 px; título, apagar e janela da extensão', async () =>
   await expect(popup.locator('#servidor')).toHaveText('Conectado');
   await popup.screenshot({ path: '.tmp/popup.png' });
 
-  if (!(await painel.getByRole('button', { name: 'Apagar esta reunião' }).isVisible())) await painel.getByText('GC, histórico e configurações').click();
+  if (!(await painel.getByRole('button', { name: 'Apagar esta reunião' }).isVisible())) await painel.getByText('Links do GC e histórico').click();
   await painel.getByRole('button', { name: 'Apagar esta reunião' }).click();
   await painel.getByRole('button', { name: 'Apagar de vez' }).click();
   await expect(painel.locator('.reuniao select').locator('option').filter({ hasText: '999999999' })).toHaveCount(0, { timeout: 5000 });
