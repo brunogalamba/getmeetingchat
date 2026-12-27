@@ -1,0 +1,48 @@
+/* Tudo em centésimos da largura do quadro (--u). Sem sombra nem transparência: elas sujam o recorte do verde. */
+.palco { --u: 1cqw; --letra: 2.5; position: absolute; inset: 0; overflow: hidden; font-family: 'Archivo Variable', sans-serif; }
+.gc {
+  position: absolute; left: calc(5 * var(--u)); bottom: calc(3.6 * var(--u)); max-width: calc(90 * var(--u));
+  transform: translateX(calc(-110 * var(--u))); transition: transform .45s cubic-bezier(.3, 0, .2, 1);
+}
+.gc-nome {
+  max-width: 100%; font-size: calc(1.75 * var(--u)); line-height: 1.2; font-weight: 700; color: var(--nome-texto);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.gc-texto {
+  max-width: 100%; max-height: calc(17 * var(--u)); font-size: calc(var(--letra) * var(--u)); line-height: 1.25; font-weight: 500;
+  color: var(--texto-texto); white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden;
+}
+
+/* Clássico: nome numa faixa, mensagem numa caixa logo abaixo. */
+.classico .gc-nome { width: fit-content; background: var(--nome-fundo); padding: calc(.5 * var(--u)) calc(1.4 * var(--u)); }
+.classico .gc-texto { width: fit-content; min-width: calc(32 * var(--u)); background: var(--texto-fundo); padding: calc(1 * var(--u)) calc(1.4 * var(--u)) calc(1.1 * var(--u)); }
+
+/* Barra lateral: uma caixa só, com a barra de destaque à esquerda. */
+.lateral { min-width: calc(30 * var(--u)); background: var(--texto-fundo); border-left: calc(.7 * var(--u)) solid var(--nome-fundo); padding: calc(1.1 * var(--u)) calc(2 * var(--u)) calc(1.3 * var(--u)) calc(1.6 * var(--u)); }
+.lateral .gc-nome { font-size: calc(1.65 * var(--u)); margin-bottom: calc(.35 * var(--u)); }
+
+/* Faixa inteira: de ponta a ponta, nome e mensagem lado a lado. */
+.gc.faixa { left: 0; right: 0; max-width: none; min-height: calc(7 * var(--u)); display: flex; background: var(--texto-fundo); transform: translateY(calc(40 * var(--u))); }
+.faixa .gc-nome {
+  flex: none; max-width: calc(29 * var(--u)); display: flex; align-items: center; background: var(--nome-fundo);
+  padding: calc(1.2 * var(--u)) calc(2 * var(--u)) calc(1.2 * var(--u)) calc(5 * var(--u)); font-size: calc(1.9 * var(--u)); white-space: normal; overflow-wrap: anywhere;
+}
+.faixa .gc-texto { flex: 1; min-width: 0; align-self: center; padding: calc(1.2 * var(--u)) calc(5 * var(--u)) calc(1.2 * var(--u)) calc(2.2 * var(--u)); }
+.faixa .gc-texto:first-child { padding-left: calc(5 * var(--u)); }
+
+/* Citação: a mensagem vem primeiro e o nome assina embaixo. */
+.citacao { min-width: calc(26 * var(--u)); display: flex; flex-direction: column-reverse; background: var(--texto-fundo); padding: calc(1.5 * var(--u)) calc(2.2 * var(--u)); }
+.citacao .gc-nome { position: relative; margin-top: calc(.8 * var(--u)); padding-left: calc(4 * var(--u)); font-size: calc(1.6 * var(--u)); font-weight: 600; }
+.citacao .gc-nome::before { content: ''; position: absolute; left: 0; top: 50%; width: calc(3 * var(--u)); height: calc(.3 * var(--u)); margin-top: calc(-.15 * var(--u)); background: var(--nome-fundo); }
+
+/* Etiqueta: o nome numa etiqueta que avança sobre a borda da caixa. */
+.etiqueta .gc-nome { position: relative; z-index: 1; width: fit-content; max-width: 90%; margin: 0 0 calc(-1.35 * var(--u)) calc(1.4 * var(--u)); padding: calc(.4 * var(--u)) calc(1.4 * var(--u)); border-radius: calc(.5 * var(--u)); background: var(--nome-fundo); font-size: calc(1.6 * var(--u)); }
+.etiqueta .gc-texto { width: fit-content; min-width: calc(26 * var(--u)); padding: calc(1.2 * var(--u)) calc(2 * var(--u)); border-radius: calc(.9 * var(--u)); background: var(--texto-fundo); }
+.etiqueta .gc-nome + .gc-texto { padding-top: calc(2.1 * var(--u)); }
+
+/* Central: caixa no meio do quadro, com um traço sob o nome. */
+.gc.central { right: calc(5 * var(--u)); width: fit-content; min-width: calc(30 * var(--u)); margin: 0 auto; background: var(--texto-fundo); padding: calc(1.2 * var(--u)) calc(2.6 * var(--u)) calc(1.4 * var(--u)); text-align: center; transform: translateY(calc(40 * var(--u))); }
+.central .gc-nome { position: relative; padding-bottom: calc(.75 * var(--u)); margin-bottom: calc(.55 * var(--u)); font-size: calc(1.65 * var(--u)); }
+.central .gc-nome::after { content: ''; position: absolute; bottom: 0; left: 50%; width: calc(4 * var(--u)); height: calc(.25 * var(--u)); margin-left: calc(-2 * var(--u)); background: var(--nome-fundo); }
+
+.gc.dentro { transform: none; }

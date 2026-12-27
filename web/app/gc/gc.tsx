@@ -1,12 +1,10 @@
 'use client';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { corDoNome } from '../../lib/cor.ts';
+import { useEffect, useState } from 'react';
+import { MODELOS, type Cores, type Modelo } from '../../lib/gc.ts';
 import type { EstadoPublico } from '../../lib/tipos.ts';
+import Arte from './arte.tsx';
 
 const DESLIZE = 450;
-const ALTURA_MAX = 0.225; // 40% de um quadro 16:9, em fração da largura
-const LETRA_MAX = 2.5; // vw
-const LETRA_MIN = 0.7;
 
 type Tela = { exibicao: string; nome: string; texto: string };
 
@@ -15,22 +13,7 @@ const espera = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 export default function Gc({ chave }: { chave: string }) {
   const [tela, setTela] = useState<Tela | null>(null);
   const [dentro, setDentro] = useState(false);
-  const [cor, setCor] = useState('#0b57d0');
-  const raiz = useRef<HTMLDivElement>(null);
-  const caixa = useRef<HTMLDivElement>(null);
-
-  // Reduz a letra até nome + mensagem caberem em 40% da altura.
-  useLayoutEffect(() => {
-    if (!tela || !raiz.current || !caixa.current) return;
-    caixa.current.style.maxHeight = '';
-    let letra = LETRA_MAX;
-    do {
-      caixa.current.style.fontSize = `${letra}vw`;
-      letra -= 0.1;
-    } while (letra >= LETRA_MIN && raiz.current.offsetHeight > innerWidth * ALTURA_MAX);
-    // Texto absurdo (centenas de linhas): corta em vez de invadir a imagem.
-    caixa.current.style.maxHeight = '19vw';
-  }, [tela]);
+  const [estilo, setEstilo] = useState<{ modelo: Modelo; cores: Cores }>({ modelo: 'classico', cores: MODELOS.classico.cores });
 
   useEffect(() => {
     let vivo = true;
@@ -67,7 +50,7 @@ export default function Gc({ chave }: { chave: string }) {
     }
 
     function aplicar(e: EstadoPublico) {
-      setCor(e.cor);
+      setEstilo((antes) => (JSON.stringify(antes) === JSON.stringify({ modelo: e.modelo, cores: e.cores }) ? antes : { modelo: e.modelo, cores: e.cores }));
       clearTimeout(saida);
       if (e.visivel && e.exibicao && e.exibicao !== encerrada) {
         const exibicao = e.exibicao;
@@ -116,10 +99,5 @@ export default function Gc({ chave }: { chave: string }) {
   }, [chave]);
 
   if (!tela) return null;
-  return (
-    <div ref={raiz} className={dentro ? 'gc dentro' : 'gc'}>
-      {tela.nome && <div className="gc-nome" style={{ background: cor, color: corDoNome(cor) }}>{tela.nome}</div>}
-      <div ref={caixa} className="gc-texto">{tela.texto}</div>
-    </div>
-  );
+  return <Arte {...estilo} nome={tela.nome} texto={tela.texto} dentro={dentro} />;
 }

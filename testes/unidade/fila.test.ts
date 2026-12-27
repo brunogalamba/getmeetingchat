@@ -1,3 +1,5 @@
+import { MODELOS, problemas } from '../../web/lib/gc.ts';
+import { config } from '../../web/lib/validar.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Memoria } from '../../web/lib/armazenamento.ts';
@@ -14,6 +16,8 @@ function montar() {
   const r = { agora: T0 };
   return { r, db: new Memoria(() => r.agora) };
 }
+
+const CORES = MODELOS.classico.cores;
 
 test('lotes simultâneos criam uma sessão só, com id no fuso de São Paulo', async () => {
   const { db } = montar();
@@ -82,7 +86,7 @@ test('saída automática é resolvida pelo servidor', async () => {
   await f.receber(db, [msg('a')], T0);
   const [{ id }] = await f.reunioes(db, T0);
   assert.equal((await f.estadoGc(db, T0)).visivel, false);
-  await f.configurar(db, { cor: '#112233', segundos: 5 }, T0);
+  await f.configurar(db, { modelo: 'classico', cores: CORES, segundos: 5 }, T0);
   await f.exibir(db, id, 'a', false, T0);
   const e = await f.estadoGc(db, T0 + 2000);
   assert.equal(e.visivel, true);
@@ -95,7 +99,7 @@ test('trocar o tempo vale para o que está no ar e nunca traz de volta o que já
   await f.receber(db, [msg('a')], T0);
   const [{ id }] = await f.reunioes(db, T0);
   await f.exibir(db, id, 'a', false, T0);
-  const cfg = (cor: string, segundos: number, t: number) => f.configurar(db, { cor, segundos }, t);
+  const cfg = (cor: string, segundos: number, t: number) => f.configurar(db, { modelo: 'lateral', cores: { ...CORES, nomeFundo: cor }, segundos }, t);
   await cfg('#112233', 5, T0 + 60_000);
   assert.equal((await f.estadoGc(db, T0 + 60_000)).restanteMs, 5000);
   await cfg('#445566', 5, T0 + 62_000); // só a cor: a contagem não recomeça
@@ -228,4 +232,24 @@ test('duas pessoas: descartada não vai ao ar e correções em campos diferentes
   assert.deepEqual([b.nome, b.texto], ['Nome novo', 'texto novo']);
   // Tratar a fila não conta como mensagem nova.
   assert.equal((await f.reunioes(db, T0 + 5000))[0].numero, '987654321');
+});
+
+test('GC: modelos legíveis e aparência validada e guardada', async () => {
+  for (const [m, { cores }] of Object.entries(MODELOS)) assert.deepEqual(problemas(m as keyof typeof MODELOS, cores), [], m);
+  assert.equal(problemas('classico', { ...CORES, textoTexto: '#222222' }).length, 1);
+  assert.equal(problemas('classico', { ...CORES, nomeFundo: '#00ff00', nomeTexto: '#000000' }).length, 1);
+  assert.equal(problemas('lateral', { ...MODELOS.lateral.cores, nomeTexto: '#ffffff' }).length, 1); // o nome fica sobre a caixa
+
+  const boa = { modelo: 'etiqueta', cores: CORES, segundos: 0 };
+  assert.deepEqual(config({ ...boa, extra: 1 }), boa);
+  for (const ruim of [{ modelo: 'toString' }, { cores: { ...CORES, textoFundo: 'red' } }, { cores: null }, { cores: { nomeFundo: '#000000' } }, { segundos: -1 }]) {
+    assert.throws(() => config({ ...boa, ...ruim }), { status: 400 });
+  }
+
+  const { db, r } = montar();
+  assert.equal((await f.estadoGc(db, T0)).modelo, 'classico');
+  await f.configurar(db, config(boa), T0);
+  r.agora += 30 * 24 * H; // um mês depois, a identidade do evento continua lá
+  const e = await f.estadoGc(db, r.agora);
+  assert.deepEqual([e.modelo, e.cores, e.visivel], ['etiqueta', CORES, false]);
 });

@@ -1,5 +1,6 @@
 import type { Armazenamento } from './armazenamento.ts';
 import { ErroHttp } from './erros.ts';
+import { MODELOS } from './gc.ts';
 import type {
   Acesso, Config, EstadoPublico, Mensagem, MensagemRecebida, NoAr, RespostaModerador, RespostaPainel, Reuniao, Sinal,
 } from './tipos.ts';
@@ -8,7 +9,10 @@ export const DIA = 24 * 60 * 60;
 export const SEIS_HORAS = 6 * 60 * 60;
 export const LIMITE = 1000;
 export const SEM_NUMERO = 'sem-numero';
-const CONFIG_PADRAO: Config = { cor: '#0b57d0', segundos: 0 };
+const CONFIG_PADRAO: Config = { modelo: 'classico', cores: MODELOS.classico.cores, segundos: 0 };
+/** A aparência não tem dado de ninguém: fica guardada entre um evento e outro. */
+const VALE_CONFIG = 90 * DIA;
+const lerConfig = (c: string | null): Config => ({ ...CONFIG_PADRAO, ...ler<Config>(c) });
 
 const REUNIOES = 'gc:reunioes';
 const ESTADO = 'gc:estado';
@@ -139,7 +143,7 @@ export async function exibir(db: Armazenamento, sessao: string, id: string, conf
     desde: agora,
   };
   await db.set(ESTADO, JSON.stringify(noAr), DIA);
-  await db.expirar([CONFIG], DIA);
+  await db.expirar([CONFIG], VALE_CONFIG);
   await mudarCampos(db, sessao, id, { situacao: 'exibida', exibidaEm: agora });
   await marcarMudanca(db, sessao, agora);
 }
@@ -150,20 +154,20 @@ export async function tirar(db: Armazenamento) {
 
 export async function configurar(db: Armazenamento, nova: Config, agora = Date.now()) {
   const [e, c] = await db.mget(ESTADO, CONFIG);
-  const atual = ler<Config>(c) ?? CONFIG_PADRAO;
+  const atual = lerConfig(c);
   // O que já saiu sozinho é apagado antes, senão um tempo maior o traria de volta ao ar sem clique.
   if (e && !resolver(ler<NoAr>(e), atual, agora).visivel) await db.del(ESTADO);
   const mudouEm = nova.segundos === atual.segundos ? atual.mudouEm : agora;
-  await db.set(CONFIG, JSON.stringify({ ...nova, mudouEm }), DIA);
+  await db.set(CONFIG, JSON.stringify({ ...nova, mudouEm }), VALE_CONFIG);
 }
 
 function resolver(noAr: NoAr | null, config: Config, agora: number): EstadoPublico {
   const saiEm = noAr && config.segundos > 0
     ? Math.max(noAr.desde, config.mudouEm ?? 0) + config.segundos * 1000 : null;
   const visivel = !!noAr && (saiEm === null || agora < saiEm);
-  if (!visivel) return { visivel: false, exibicao: null, nome: '', texto: '', cor: config.cor, restanteMs: null };
+  if (!visivel) return { visivel: false, exibicao: null, nome: '', texto: '', modelo: config.modelo, cores: config.cores, restanteMs: null };
   return {
-    visivel: true, exibicao: noAr.exibicao, nome: noAr.nome, texto: noAr.texto, cor: config.cor,
+    visivel: true, exibicao: noAr.exibicao, nome: noAr.nome, texto: noAr.texto, modelo: config.modelo, cores: config.cores,
     restanteMs: saiEm === null ? null : saiEm - agora,
   };
 }
@@ -171,7 +175,7 @@ function resolver(noAr: NoAr | null, config: Config, agora: number): EstadoPubli
 /** Um único comando no Redis por consulta. */
 export async function estadoGc(db: Armazenamento, agora = Date.now()): Promise<EstadoPublico> {
   const [e, c] = await db.mget(ESTADO, CONFIG);
-  return resolver(ler<NoAr>(e), ler<Config>(c) ?? CONFIG_PADRAO, agora);
+  return resolver(ler<NoAr>(e), lerConfig(c), agora);
 }
 
 export async function registrarSinal(db: Armazenamento, s: Omit<Sinal, 'em'>, agora = Date.now()) {
@@ -222,7 +226,7 @@ export async function painel(
 ): Promise<RespostaPainel> {
   const [e, c, z, v] = await db.mget(ESTADO, CONFIG, ZOOM, kVersao(p.reuniao ?? '-'));
   const noAr = ler<NoAr>(e);
-  const config = ler<Config>(c) ?? CONFIG_PADRAO;
+  const config = lerConfig(c);
   const publico = resolver(noAr, config, agora);
   const versao = Number(v ?? 0);
   const resposta: RespostaPainel = {
@@ -292,7 +296,7 @@ export async function painelModerador(
   if (reuniao && reuniao !== conhecida) versao = Number((await db.mget(kVersao(reuniao)))[0] ?? 0);
 
   const noAr = ler<NoAr>(e);
-  const publico = resolver(noAr, ler<Config>(cfg) ?? CONFIG_PADRAO, agora);
+  const publico = resolver(noAr, lerConfig(cfg), agora);
   const deOutra = publico.visivel && !daReuniao(noAr!.reuniao, c.numero);
   const sinal = ler<Sinal>(z);
   const resposta: RespostaModerador = {

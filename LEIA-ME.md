@@ -45,6 +45,13 @@ Para outra pessoa escolher o que vai ao ar, sem acesso às configurações:
 - **Cancelar acesso** corta o link em segundos.
 - O GC é um só: se duas pessoas colocarem mensagens no ar quase juntas, vale a última.
 
+## Aparência do GC
+
+Em **Aparência e tempo do GC**, no painel, escolha um dos seis modelos (Clássico, Barra lateral, Faixa inteira, Citação, Etiqueta e Central) e as cores de fundo e de fonte do nome e da mensagem. A prévia mostra o resultado antes de salvar. Ao salvar, vale na hora, inclusive para o que já está no ar.
+
+- O painel avisa se faltar contraste ou se alguma cor puder sumir no recorte do fundo verde.
+- A escolha fica guardada por 90 dias depois do último uso.
+
 ## Atalhos de teclado
 
 Valem nos dois painéis, com o cursor fora dos campos de texto: setas para cima e para baixo escolhem a mensagem; **Enter** mostra a prévia e, de novo, coloca no ar; **Esc** desiste; **G** guarda; **D** descarta; **E** edita.

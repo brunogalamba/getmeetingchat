@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Mensagem, RespostaPainel, Reuniao } from '../../lib/tipos.ts';
+import Aparencia from './aparencia.tsx';
 import Lista from './lista.tsx';
 import Moderadores from './moderadores.tsx';
 import { Alertas, Atalhos, Aviso, dataHora, ErroApi, Monitor, pedir, Sinais, useAcoes, type Previa, type Sinal } from './partes.tsx';
@@ -189,8 +190,8 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
         </Alertas>
         <details>
           <summary>Aparência e tempo do GC</summary>
-          <Configuracoes key={`${dados.config.cor}|${dados.config.segundos}`} cor={dados.config.cor} segundos={dados.config.segundos}
-            ocupado={ocupado} salvar={(c) => agir(() => pedir('/api/estado', 'POST', { acao: 'configurar', ...c }))} />
+          <Aparencia key={JSON.stringify([dados.config.modelo, dados.config.cores, dados.config.segundos])} config={dados.config} ocupado={ocupado}
+            salvar={(c) => agir(() => pedir('/api/estado', 'POST', { acao: 'configurar', ...c }))} />
         </details>
         <details>
           <summary>Moderadores</summary>
@@ -213,27 +214,6 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
 
       <Aviso erro={erro} fechar={limparErro} />
     </main>
-  );
-}
-
-function Configuracoes(p: { cor: string; segundos: number; ocupado: boolean; salvar: (c: { cor: string; segundos: number }) => void }) {
-  const [cor, setCor] = useState(p.cor);
-  const [segundos, setSegundos] = useState(String(p.segundos));
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16));
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); p.salvar({ cor, segundos: Number(segundos) }); }}>
-      <div className="config">
-        <label className="campo">Cor da faixa<input type="color" value={cor} onChange={(e) => setCor(e.target.value)} /></label>
-        <label className="campo">Sai sozinho após (s, 0 = manual)
-          <input type="number" min={0} max={3600} step={1} required value={segundos} onChange={(e) => setSegundos(e.target.value)} />
-        </label>
-      </div>
-      {g > 120 && g > r * 1.5 && g > b * 1.5 && <p className="alerta-texto">Verde na faixa pode sumir no recorte do vMix.</p>}
-      <button disabled={p.ocupado}>Salvar configurações</button>
-      {cor !== p.cor || Number(segundos) !== p.segundos
-        ? <p className="alerta-texto">Alterações ainda não salvas.</p>
-        : <p className="fraco">Vale na hora, inclusive para o que já está no ar.</p>}
-    </form>
   );
 }
 

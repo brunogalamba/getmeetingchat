@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
-import { corDoNome } from '../../lib/cor.ts';
 import type { EstadoPublico, Mensagem, Situacao } from '../../lib/tipos.ts';
+import Arte from '../gc/arte.tsx';
 
 const ABAS: [Situacao, string][] = [
   ['nova', 'Novas'], ['guardada', 'Guardadas'], ['exibida', 'Exibidas'], ['descartada', 'Descartadas'],
@@ -106,26 +106,6 @@ export function Alertas({ zoom, offline, children }: { zoom: Sinal; offline: boo
   );
 }
 
-function Quadro({ nome, texto, cor }: { nome: string; texto: string; cor: string }) {
-  const caixa = useRef<HTMLDivElement>(null);
-  const letra = useRef<HTMLDivElement>(null);
-  // Como no GC: reduz a letra até caber em 40% da altura. Aqui ela parte maior, para dar leitura.
-  useLayoutEffect(() => {
-    const c = caixa.current, t = letra.current;
-    if (!c || !t) return;
-    for (let n = 4.6; n >= 1.4; n -= 0.2) {
-      t.style.fontSize = `${n}cqw`;
-      if (c.offsetHeight <= c.parentElement!.offsetHeight * 0.4) break;
-    }
-  }, [nome, texto]);
-  return (
-    <div className="previa-gc" ref={caixa}>
-      {nome && <div style={{ background: cor, color: corDoNome(cor) }}>{nome}</div>}
-      <div ref={letra}>{texto}</div>
-    </div>
-  );
-}
-
 /** Conta os segundos entre uma consulta e outra. */
 function Contagem({ exibicao, restanteMs }: { exibicao: string | null; restanteMs: number }) {
   const fim = useRef(0);
@@ -162,7 +142,7 @@ export function Monitor(p: { estado: EstadoPublico; previa: Previa; de?: string;
       {estado.visivel && (estado.restanteMs === null
         ? <span className="conta">até você tirar</span>
         : <Contagem exibicao={estado.exibicao} restanteMs={estado.restanteMs} />)}
-      <div className="quadro" aria-hidden="true">{mostra && <Quadro nome={mostra.nome} texto={mostra.texto} cor={estado.cor} />}</div>
+      <div className="quadro" aria-hidden="true">{mostra && <Arte modelo={estado.modelo} cores={estado.cores} nome={mostra.nome} texto={mostra.texto} dentro />}</div>
       {estado.visivel && (
         <p className="dito">
           {previa && 'No ar: '}

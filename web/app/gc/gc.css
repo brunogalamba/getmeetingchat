@@ -1,16 +1,2 @@
 html, body { margin: 0; height: 100%; overflow: hidden; }
-/* Tudo em vw: 40% da altura de um quadro 16:9 = 22.5vw. */
-.gc {
-  position: fixed; left: 5vw; bottom: 3.6vw; max-width: 90vw;
-  font-family: 'Archivo Variable', sans-serif;
-  transform: translateX(-110vw); transition: transform .45s cubic-bezier(.3, 0, .2, 1);
-}
-.gc.dentro { transform: none; }
-.gc-nome {
-  width: fit-content; max-width: 100%; padding: .5vw 1.4vw; font-size: 1.75vw; line-height: 1.2; font-weight: 700;
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-}
-.gc-texto {
-  width: fit-content; min-width: 32vw; max-width: 100%; padding: 1vw 1.4vw 1.1vw; background: #14171c; color: #fff;
-  font-weight: 500; line-height: 1.25; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden;
-}
+.palco { --u: 1vw; position: fixed; }

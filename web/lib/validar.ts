@@ -1,4 +1,5 @@
 import { ErroHttp } from './erros.ts';
+import { ehModelo, type Cores } from './gc.ts';
 import type { Config, MensagemRecebida, Sinal } from './tipos.ts';
 
 export const MAX_NOME = 100;
@@ -73,9 +74,18 @@ export function acesso(o: Obj): { numero: string; nome: string; horas: number } 
   return { numero, nome: o.nome.trim(), horas: o.horas };
 }
 export function config(o: Obj): Config {
-  if (typeof o.cor !== 'string' || !/^#[0-9a-f]{6}$/i.test(o.cor)) throw new ErroHttp(400, 'Cor inválida.');
+  if (!ehModelo(o.modelo)) throw new ErroHttp(400, 'Modelo inválido.');
+  const c = objeto(o.cores);
+  const cor = (k: keyof Cores) => {
+    const v = c[k];
+    if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) throw new ErroHttp(400, 'Cor inválida.');
+    return v;
+  };
   if (!Number.isInteger(o.segundos) || (o.segundos as number) < 0 || (o.segundos as number) > 3600) {
     throw new ErroHttp(400, 'O tempo precisa ficar entre 0 e 3600 segundos.');
   }
-  return { cor: o.cor, segundos: o.segundos as number };
+  return {
+    modelo: o.modelo, segundos: o.segundos as number,
+    cores: { nomeFundo: cor('nomeFundo'), nomeTexto: cor('nomeTexto'), textoFundo: cor('textoFundo'), textoTexto: cor('textoTexto') },
+  };
 }

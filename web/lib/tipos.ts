@@ -1,3 +1,5 @@
+import type { Cores, Modelo } from './gc.ts';
+
 export type Situacao = 'nova' | 'guardada' | 'exibida' | 'descartada';
 export type Origem = 'chat' | 'pergunta';
 
@@ -41,7 +43,8 @@ export interface NoAr {
 }
 
 export interface Config {
-  cor: string;
+  modelo: Modelo;
+  cores: Cores;
   segundos: number;
   /** Quando o tempo foi trocado: a contagem do que já está no ar recomeça daí. */
   mudouEm?: number;
@@ -60,7 +63,8 @@ export interface EstadoPublico {
   exibicao: string | null;
   nome: string;
   texto: string;
-  cor: string;
+  modelo: Modelo;
+  cores: Cores;
   restanteMs: number | null;
 }
 

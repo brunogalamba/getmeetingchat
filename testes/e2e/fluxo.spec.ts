@@ -460,6 +460,102 @@ test('GC: fundo, texto longo, saída automática sem internet e chave inválida'
   await aba('Novas');
 });
 
+test('GC: seis modelos no ar, com cores próprias, texto longo e sem nome', async () => {
+  const { quadro } = await abrirZoom(ctx, '171717171');
+  const longo = 'palavra '.repeat(150).trim();
+  await falar(quadro, { id: 'm1', nome: 'Ana Beatriz Figueiredo', destino: 'Todos', html: 'Vai ter gravação da aula?' });
+  await falar(quadro, { id: 'm2', html: longo });
+  await escolher('171717171');
+  await expect(cartao(painel, 'palavra')).toBeVisible();
+  const gc = await ctx.newPage();
+  await gc.setViewportSize({ width: 1920, height: 1080 });
+  await gc.goto(linkGc());
+  await painel.waitForTimeout(800);
+  await cartao(painel, 'Vai ter').getByRole('button', { name: 'Colocar no ar' }).click();
+  await expect(gc.locator('.gc.dentro')).toBeVisible();
+
+  if (!(await painel.getByRole('radio', { name: 'Clássico' }).isVisible())) await painel.getByText('Aparência e tempo do GC').click();
+  const salvar = painel.getByRole('button', { name: 'Salvar configurações' });
+  const nomes = ['Barra lateral', 'Faixa inteira', 'Citação', 'Etiqueta', 'Central', 'Clássico'];
+  for (const n of nomes) {
+    await painel.getByRole('radio', { name: n }).check();
+    await salvar.click();
+    await expect(painel.getByText('Vale na hora, inclusive')).toBeVisible();
+    await expect(gc.locator(`.gc.${n === 'Clássico' ? 'classico' : n === 'Barra lateral' ? 'lateral' : n === 'Faixa inteira' ? 'faixa' : n === 'Citação' ? 'citacao' : n.toLowerCase()}`)).toBeVisible({ timeout: 3000 });
+    await gc.waitForTimeout(500);
+    await gc.screenshot({ path: `.tmp/modelo-${n.split(' ')[0]}.png` });
+    // O mesmo desenho com texto longo e sem nome, medido no próprio GC.
+    const medida = await gc.evaluate((texto) => {
+      const g = document.querySelector<HTMLElement>('.gc')!, t = document.querySelector<HTMLElement>('.gc-texto')!, q = document.querySelector<HTMLElement>('.palco')!;
+      const caixa = g.getBoundingClientRect();
+      const curta = { esquerda: caixa.left, direita: caixa.right, base: caixa.bottom };
+      const antes = t.textContent;
+      t.textContent = texto;
+      t.style.maxHeight = 'none';
+      let l = 2.5;
+      while (l > 0.7 && g.offsetHeight > 432) q.style.setProperty('--letra', String(l -= 0.1));
+      const semNome = g.cloneNode(true) as HTMLElement;
+      semNome.querySelector('.gc-nome')!.remove();
+      semNome.querySelector('.gc-texto')!.textContent = 'Oi';
+      q.append(semNome);
+      const s = semNome.getBoundingClientRect(), st = semNome.querySelector('.gc-texto')!.getBoundingClientRect();
+      const orfa = s.width > 300 && st.left + parseFloat(getComputedStyle(semNome.querySelector('.gc-texto')!).paddingLeft) >= 95 && st.top >= s.top - 1 && st.bottom <= s.bottom + 1 && s.bottom <= 1026;
+      semNome.remove();
+      const r = { ...curta, orfa, altura: g.offsetHeight, letra: l, vaza: t.scrollWidth > t.clientWidth + 1 };
+      t.textContent = antes;
+      t.style.maxHeight = '';
+      q.style.setProperty('--letra', '2.5');
+      return r;
+    }, longo);
+    expect(medida.altura, n).toBeLessThanOrEqual(432);
+    expect(medida.letra, n).toBeGreaterThan(0.9);
+    expect(medida.vaza, n).toBe(false);
+    expect(medida.orfa, `${n} sem nome`).toBe(true);
+    expect(medida.esquerda, n).toBeGreaterThanOrEqual(0);
+    expect(medida.direita, n).toBeLessThanOrEqual(1920);
+    expect(medida.base, n).toBeLessThanOrEqual(1026); // margem segura de 5%
+    await painel.waitForTimeout(600);
+  }
+
+  // As cores que a pessoa escolheu acompanham a troca de modelo e chegam ao ar.
+  await painel.getByLabel('Fundo da mensagem').fill('#331144');
+  await painel.getByLabel('Fonte da mensagem').fill('#ffee88');
+  await painel.getByLabel('Fundo do nome').fill('#00ff00');
+  await expect(painel.getByText('Há um verde parecido')).toBeVisible();
+  await painel.getByLabel('Fundo do nome').fill('#ffffff');
+  await painel.getByLabel('Fonte do nome').fill('#331144');
+  await expect(painel.getByText('Há um verde parecido')).toHaveCount(0);
+  await painel.getByRole('radio', { name: 'Etiqueta' }).check();
+  await expect(painel.getByLabel('Fundo da mensagem')).toHaveValue('#331144');
+  await painel.screenshot({ path: '.tmp/aparencia.png', fullPage: true });
+  await painel.locator('.lado').evaluate((e) => { e.scrollTop = 420; });
+  await painel.screenshot({ path: '.tmp/aparencia-2.png' });
+  await salvar.click();
+  const cor = (alvo: string, c: 'color' | 'backgroundColor') => () => gc.locator(alvo).evaluate((e, k) => getComputedStyle(e)[k], c);
+  await expect.poll(cor('.etiqueta .gc-texto', 'backgroundColor'), { timeout: 4000 }).toBe('rgb(51, 17, 68)');
+  expect(await cor('.gc-texto', 'color')()).toBe('rgb(255, 238, 136)');
+  expect(await cor('.gc-nome', 'backgroundColor')()).toBe('rgb(255, 255, 255)');
+  expect(await cor('.gc-nome', 'color')()).toBe('rgb(51, 17, 68)');
+
+  // Longo de verdade, pelo caminho normal.
+  await painel.waitForTimeout(800);
+  await cartao(painel, 'palavra').getByRole('button', { name: 'Colocar no ar' }).click();
+  await expect(gc.locator('.gc.dentro .gc-texto')).toContainText('palavra', { timeout: 4000 });
+  await gc.waitForTimeout(600);
+  expect(await gc.locator('.gc').evaluate((e) => (e as HTMLElement).offsetHeight)).toBeLessThanOrEqual(432);
+  await gc.screenshot({ path: '.tmp/modelo-longo.png' });
+  await painel.setViewportSize({ width: 375, height: 800 });
+  expect(await painel.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await painel.setViewportSize({ width: 1280, height: 800 });
+
+  await painel.getByRole('radio', { name: 'Clássico' }).check();
+  await painel.getByRole('button', { name: 'Usar as cores sugeridas' }).click();
+  await salvar.click();
+  await painel.waitForTimeout(800);
+  await painel.getByText('Aparência e tempo do GC').click();
+  await painel.getByRole('button', { name: 'Tirar do ar' }).click();
+});
+
 test('trecho do console copia a estrutura sem nomes, mensagens nem número', async () => {
   const { pagina, quadro } = await abrirZoom(ctx, '123123123', '?sombra=open&pwd=senhasecreta');
   await falar(quadro, { id: 'uid-987654', nome: 'Fulano Sigiloso', destino: 'to Everyone', html: 'conteúdo reservado 4321' });
