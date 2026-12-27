@@ -13,7 +13,7 @@ Capturar automaticamente o chat de uma reunião ou webinar do Zoom, passar cada 
 - Não usar app do Zoom Marketplace nem API do Zoom.
 - **A aplicação ficará hospedada na Vercel.** Os primeiros testes são locais, com o mesmo código, mudando só as variáveis de ambiente.
 - Cada reunião ou webinar tem sua própria fila, separada automaticamente pelo número do Zoom.
-- O projeto e a extensão do Chrome se chamam **GetMeetingChat**. Usar esse nome na extensão, no título do painel, na tela de entrada e no LEIA-ME. Onde só couber minúscula (pasta, `package.json`, repositório e projeto na Vercel), usar `getmeetingchat`. O nome nunca aparece na página `/gc`, que vai ao ar.
+- O projeto e a extensão do Chrome se chamam **GetMeetingChat**. Usar esse nome na extensão, no título do painel, na tela de entrada e no README. Onde só couber minúscula (pasta, `package.json`, repositório e projeto na Vercel), usar `getmeetingchat`. O nome nunca aparece na página `/gc`, que vai ao ar.
 - Um único operador e um único GC, com o mesmo link em todas as reuniões. Não criar cadastro de usuários.
 
 ## 2. Arquitetura
@@ -45,7 +45,7 @@ getmeetingchat/
     .env.example
   extensao/     JavaScript puro, Manifest V3, sem build
   testes/
-  LEIA-ME.md
+  README.md
 ```
 
 ## 3. Variáveis de ambiente
@@ -251,7 +251,7 @@ Regras de leitura:
 - [ ] Um novo deploy não apaga a fila nem o que está no ar.
 - [ ] O GC funciona no vMix com fundo verde e com fundo transparente.
 
-## 12. O que o LEIA-ME deve informar
+## 12. O que o README deve informar
 
 - Entrar no Zoom pelo Chrome, não pelo aplicativo. O anfitrião precisa permitir a entrada pelo navegador.
 - Deixar o Zoom numa janela separada, visível e com o chat aberto.

@@ -1,18 +1,43 @@
 # GetMeetingChat
 
-Captura o chat de uma reunião ou webinar do Zoom, passa cada mensagem por aprovação e mostra a aprovada como GC numa página web, para usar no vMix.
+Leva o chat do Zoom para a transmissão, com aprovação humana antes de ir ao ar.
+
+Uma extensão do Chrome captura o chat de uma reunião ou webinar aberto no navegador. Cada mensagem passa por um painel de aprovação, e a aprovada aparece como GC (a faixa com nome e texto na parte de baixo do vídeo) numa página web, para usar no vMix.
 
 ```
 Zoom no Chrome -> extensão -> app Next.js -> /painel (aprovação) e /gc (vMix)
 ```
 
-Estado atual: captura conferida em reunião e webinar reais, como participante. Faltam o teste no vMix e a publicação na Vercel.
+## O que faz
+
+- **Nada vai ao ar sozinho:** alguém aprova, edita, guarda ou descarta cada mensagem.
+- **Mensagens privadas ficam de fora:** não saem do computador que captura.
+- **Painel do Moderador:** outra pessoa escolhe as mensagens por um link próprio, que vence e pode ser cancelado.
+- **Seis modelos de GC,** com cores de fundo e de fonte, em fundo verde ou transparente.
+- **Saída automática** do GC por tempo, ou só no clique.
+- **Queda de internet:** o GC mantém o que está na tela, e a extensão guarda as mensagens para enviar depois.
+
+## Estado atual
+
+A captura foi conferida em reunião e webinar reais, como participante. Ainda faltam o teste no vMix e a primeira publicação na Vercel.
+
+O GetMeetingChat lê a página do Zoom no navegador e não usa a API oficial: uma mudança no site do Zoom pode exigir ajuste. É um projeto independente, sem vínculo com o Zoom ou o vMix. Avise os participantes de que as mensagens do chat podem ir ao ar.
+
+## Tecnologia
+
+Extensão Chrome (Manifest V3) em JavaScript, app em Next.js, React e TypeScript, e Redis (Upstash) em produção.
+
+| Pasta | Conteúdo |
+|---|---|
+| `extensao/` | Captura do chat |
+| `web/` | Painéis, GC e API |
+| `testes/` | Testes unitários e de ponta a ponta, com um Zoom falso |
 
 ## Rodar no computador
 
 Requer Node 24.
 
-1. Instale: `cd web && npm install`
+1. Baixe e instale: `git clone https://github.com/brunogalamba/getmeetingchat.git`, depois `cd getmeetingchat/web && npm install`
 2. Copie `web/.env.example` para `web/.env.local` e preencha. Gere cada chave com `openssl rand -hex 32`. As quatro precisam ser diferentes. Em produção, a `SENHA_PAINEL` precisa ter pelo menos 16 caracteres.
 3. Ligue: `npm run dev`
 4. Abra `http://localhost:3000/painel` e entre com a `SENHA_PAINEL`.
