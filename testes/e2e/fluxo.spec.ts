@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { chromium, expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test';
 import { abrirChrome, abrirPainel, abrirZoom, apontar, BASE, cartao, CHAVES, falar, linkGc, quadroDe } from '../apoio.ts';
 
 let ctx: BrowserContext;
@@ -17,9 +17,9 @@ test.afterEach(async () => {
 });
 
 const escolher = async (numero: string) => {
-  const opcao = painel.locator('select option').filter({ hasText: numero });
+  const opcao = painel.locator('.reuniao select').locator('option').filter({ hasText: numero });
   await expect(opcao).toHaveCount(1, { timeout: 15_000 });
-  await painel.locator('select').selectOption(await opcao.getAttribute('value') as string);
+  await painel.locator('.reuniao select').selectOption(await opcao.getAttribute('value') as string);
 };
 const aba = (nome: string) => painel.getByRole('tab', { name: nome }).click();
 
@@ -27,6 +27,7 @@ test('sem senha ou chave, tudo responde 401; a chave do GC só lê o GC', async 
   const rotas: [string, string][] = [
     ['POST', 'mensagens'], ['PATCH', 'mensagens'], ['POST', 'sinal'], ['GET', 'painel'], ['POST', 'estado'],
     ['GET', 'exportar?reuniao=x'], ['PATCH', 'reunioes'], ['DELETE', 'reunioes?reuniao=x'], ['GET', 'gc'],
+    ['GET', 'moderador'], ['POST', 'moderador'], ['GET', 'acessos'], ['POST', 'acessos'], ['DELETE', 'acessos?id=x'],
   ];
   for (const [method, r] of rotas) {
     const url = `${BASE}/api/${r}`;
@@ -87,7 +88,7 @@ test('do Zoom ao GC, com privadas barradas e sem duplicar ao recarregar', async 
   for (const f of falas) await falar(q2, f);
   await painel.waitForTimeout(3000);
   await expect(painel.getByRole('tab', { name: 'Novas' })).toHaveText('Novas (3)');
-  await expect(painel.locator('select option').filter({ hasText: '111111111' })).toHaveCount(1);
+  await expect(painel.locator('.reuniao select').locator('option').filter({ hasText: '111111111' })).toHaveCount(1);
 
   await painel.getByRole('button', { name: 'Tirar do ar' }).click();
   await expect(gc.locator('.gc')).toHaveCount(0, { timeout: 2500 });
@@ -149,6 +150,71 @@ test('edição em andamento sobrevive à chegada de mensagens; destino incerto p
   await expect(painel.getByLabel('No ar agora')).not.toContainText('texto corrigido');
   await c.getByRole('button', { name: 'Confirmar' }).click();
   await expect(painel.getByLabel('No ar agora')).toContainText('texto corrigido');
+});
+
+test('moderador: link por reunião, aprova sem sessão e perde o acesso ao cancelar', async () => {
+  const { quadro } = await abrirZoom(ctx, '151515151');
+  await falar(quadro, { nome: 'Ana', destino: 'Todos', html: 'mod um' });
+  await falar(quadro, { html: 'mod dois' });
+  await falar(quadro, { html: 'mod três' });
+  await escolher('151515151');
+  await painel.getByText('Moderadores', { exact: true }).click();
+  await painel.getByLabel('Número da reunião').fill('151 5151 51');
+  await painel.getByLabel('Para quem').fill('Bia');
+  await painel.evaluate(() => { navigator.clipboard.writeText = async (t) => { (window as any).copiado = t; }; });
+  await painel.getByRole('button', { name: 'Criar link do moderador' }).click();
+  await expect(painel.getByText('Link copiado. Mande em conversa privada')).toBeVisible();
+  const link = await painel.evaluate(() => (window as any).copiado as string);
+  expect(link).toContain('/moderador#151515151.');
+
+  // Outro navegador, sem o cookie do painel.
+  const nav = await chromium.launch({ channel: 'chromium' });
+  try {
+    const mod = await nav.newPage({ viewport: { width: 375, height: 800 } });
+    const enderecos: string[] = [];
+    mod.on('request', (r) => enderecos.push(r.url()));
+    await mod.goto(link);
+    await expect(cartao(mod, 'mod um')).toBeVisible();
+    expect(enderecos.join()).not.toContain(link.split('#')[1]);
+    for (const t of ['Baixar JSON', 'Cor da faixa', 'Copiar link', 'Título', 'Criar link']) await expect(mod.getByText(t)).toHaveCount(0);
+    expect(await mod.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    await mod.screenshot({ path: '.tmp/moderador-375.png' });
+
+    await cartao(mod, 'mod um').getByRole('button', { name: 'Colocar no ar' }).click();
+    await expect(painel.getByLabel('No ar agora')).toContainText('mod um', { timeout: 5000 });
+    await expect(cartao(painel, 'mod um')).toHaveCount(0);
+    // A lista do operador subiu por ação do moderador: os botões travam um instante e voltam.
+    await expect(cartao(painel, 'mod dois').getByRole('button', { name: 'Colocar no ar' })).toBeEnabled();
+    await painel.screenshot({ path: '.tmp/painel-moderadores.png', fullPage: true });
+
+    await mod.waitForTimeout(600);
+    await cartao(mod, 'mod dois').getByRole('button', { name: 'Editar' }).click();
+    await mod.getByLabel('Mensagem', { exact: true }).fill('mod dois corrigida');
+    await mod.getByRole('button', { name: 'Salvar' }).click();
+    await expect(cartao(painel, 'mod dois corrigida')).toBeVisible();
+    await mod.waitForTimeout(600);
+    await cartao(mod, 'mod três').getByRole('button', { name: 'Descartar' }).click();
+    await expect(painel.getByRole('tab', { name: 'Descartadas' })).toHaveText('Descartadas (1)');
+    await mod.getByRole('button', { name: 'Tirar do ar' }).click();
+    await expect(painel.getByText('Nada no ar.')).toBeVisible();
+
+    // A chave do moderador não abre o resto.
+    const headers = { Authorization: `Bearer ${link.split('#')[1]}` };
+    for (const r of ['painel', 'gc', 'acessos', 'exportar?reuniao=x']) {
+      expect((await mod.request.get(`${BASE}/api/${r}`, { headers })).status(), r).toBe(401);
+    }
+
+    await painel.locator('[data-acesso]').filter({ hasText: 'Bia' }).getByRole('button', { name: 'Cancelar acesso' }).click();
+    await expect(mod.getByText('Este link foi cancelado ou venceu')).toBeVisible();
+    await expect(cartao(mod, 'mod dois')).toHaveCount(0);
+    const r = await mod.request.post(`${BASE}/api/moderador`, { headers, data: { acao: 'tirar' } });
+    expect(r.status()).toBe(401);
+    await mod.goto(`${BASE}/moderador`);
+    await expect(mod.getByText('Link incompleto')).toBeVisible();
+  } finally {
+    await nav.close();
+  }
+  await painel.getByText('Moderadores', { exact: true }).click();
 });
 
 test('servidor fora do ar: a extensão guarda e reenvia', async () => {
@@ -307,7 +373,7 @@ test('painel cabe em 375 px; título, apagar e janela da extensão', async () =>
   await escolher('999999999');
   await painel.getByLabel('Título').fill('Aula de teste');
   await painel.getByLabel('Título').press('Enter');
-  await expect(painel.locator('select option:checked')).toContainText('Aula de teste');
+  await expect(painel.locator('.reuniao select').locator('option:checked')).toContainText('Aula de teste');
   await painel.setViewportSize({ width: 375, height: 800 });
   await expect(cartao(painel, 'Vai ter')).toBeVisible();
   expect(await painel.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
@@ -326,5 +392,5 @@ test('painel cabe em 375 px; título, apagar e janela da extensão', async () =>
   if (!(await painel.getByRole('button', { name: 'Apagar esta reunião' }).isVisible())) await painel.getByText('GC, histórico e configurações').click();
   await painel.getByRole('button', { name: 'Apagar esta reunião' }).click();
   await painel.getByRole('button', { name: 'Apagar de vez' }).click();
-  await expect(painel.locator('select option').filter({ hasText: '999999999' })).toHaveCount(0, { timeout: 5000 });
+  await expect(painel.locator('.reuniao select').locator('option').filter({ hasText: '999999999' })).toHaveCount(0, { timeout: 5000 });
 });

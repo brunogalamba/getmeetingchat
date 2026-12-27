@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { ambiente } from './ambiente.ts';
-import { bearer, COOKIE, iguais, sessaoValida } from './auth.ts';
+import { bearer, COOKIE, iguais, lerChaveModerador, sessaoValida } from './auth.ts';
 import { ErroConfig, ErroHttp } from './erros.ts';
 
 const MAX_CORPO = 200 * 1024;
@@ -26,6 +26,15 @@ async function autorizar(req: Request, acesso: Acesso) {
   if (req.method !== 'GET' && origem && URL.parse(origem)?.host !== req.headers.get('host')) {
     throw new ErroHttp(403, 'Origem não permitida.');
   }
+}
+
+/** Rota do moderador: `fn` recebe o acesso já com a assinatura conferida. */
+export function rotaModerador(fn: (req: Request, acesso: { numero: string; id: string }) => Promise<Response>) {
+  return rota('livre', async (req) => {
+    const acesso = lerChaveModerador(bearer(req.headers.get('authorization')));
+    if (!acesso) throw new ErroHttp(401, 'Link inválido.');
+    return fn(req, acesso);
+  });
 }
 
 export function rota(acesso: Acesso, fn: (req: Request) => Promise<Response>) {

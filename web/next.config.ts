@@ -18,7 +18,7 @@ const config: NextConfig = {
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
         ],
       },
-      ...['/painel', '/entrar'].map((source) => ({
+      ...['/painel', '/entrar', '/moderador'].map((source) => ({
         source,
         headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }],
       })),

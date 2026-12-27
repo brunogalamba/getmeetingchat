@@ -1,37 +1,11 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Mensagem, RespostaPainel, Reuniao, Situacao } from '../../lib/tipos.ts';
+import type { Mensagem, RespostaPainel, Reuniao } from '../../lib/tipos.ts';
+import Moderadores from './moderadores.tsx';
+import { Aviso, dataHora, ErroApi, Fila, NoArAgora, pedir, Topo, useAcoes } from './partes.tsx';
 
-const ABAS: [Situacao, string][] = [
-  ['nova', 'Novas'], ['guardada', 'Guardadas'], ['exibida', 'Exibidas'], ['descartada', 'Descartadas'],
-];
-const VAZIO: Record<Situacao, string> = {
-  nova: 'Nenhuma mensagem nova. As próximas do chat aparecem aqui.',
-  guardada: 'Nenhuma mensagem guardada.',
-  exibida: 'Nenhuma mensagem foi ao ar ainda.',
-  descartada: 'Nenhuma mensagem descartada.',
-};
-const hora = (n: number) => new Date(n).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-const dataHora = (n: number) =>
-  new Date(n).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const nomeReuniao = (r: Reuniao) =>
   r.titulo || (r.numero === 'sem-numero' ? 'Reunião sem número' : `Reunião ${r.numero}`);
-
-type Rascunho = { nome: string; texto: string };
-
-class ErroApi extends Error {}
-
-async function pedir(url: string, metodo = 'GET', dados?: unknown) {
-  const r = await fetch(url, {
-    method: metodo, cache: 'no-store', signal: AbortSignal.timeout(8000),
-    headers: dados ? { 'Content-Type': 'application/json' } : undefined,
-    body: dados ? JSON.stringify(dados) : undefined,
-  });
-  if (r.status === 401) throw new ErroApi('sessao');
-  const j = await r.json();
-  if (!r.ok) throw new ErroApi(j.erro);
-  return j;
-}
 
 function situacaoZoom(d: RespostaPainel): { ok: boolean; texto: string } {
   const s = d.sinal;
@@ -50,14 +24,9 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
   const [lista, setLista] = useState<Reuniao[]>([]);
   const [fila, setFila] = useState<Mensagem[]>([]);
   const [escolhida, setEscolhida] = useState<string | null>(null);
-  const [aba, setAba] = useState<Situacao>('nova');
   const [offline, setOffline] = useState(false);
   const [expirou, setExpirou] = useState(false);
-  const [erro, setErro] = useState('');
   const [outra, setOutra] = useState<Reuniao | null>(null);
-  const [confirmar, setConfirmar] = useState<string | null>(null);
-  const [rascunhos, setRascunhos] = useState<Record<string, Rascunho>>({});
-  const [ocupado, setOcupado] = useState(false);
 
   // Valores lidos dentro do ciclo de consultas, fora do ritmo do React.
   const atual = useRef<string | null>(null);
@@ -66,20 +35,17 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
   const agoraServidor = useRef(0);
   const proximaLista = useRef(0);
   const acordar = useRef<() => void>(() => {});
-  const travado = useRef(false);
-  const armadoEm = useRef(0);
   const tituloAntes = useRef('');
-  const [tirando, setTirando] = useState(false);
+  const { agir, tirar, falhou, ocupado, tirando, erro, limparErro, rascunhos } = useAcoes(acordar, () => setExpirou(true));
 
   const escolher = useCallback((id: string | null) => {
-    // Atividade causada por mim na reunião que estou deixando não é mensagem nova.
+    // O que chegou até agora na reunião que estou deixando já foi visto.
     if (atual.current) vistas.current[atual.current] = Math.max(vistas.current[atual.current] ?? 0, agoraServidor.current);
     atual.current = id;
     versao.current = -1;
     proximaLista.current = 0;
     setEscolhida(id);
     setFila([]);
-    setConfirmar(null);
     setOutra(null);
     acordar.current();
   }, []);
@@ -97,8 +63,8 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
       let nova: Reuniao | null = null;
       for (const r of reunioes) {
         const antes = vistas.current[r.id];
-        if (r.id === atual.current || (antes === undefined && !atual.current)) vistas.current[r.id] = r.ultimaAtividade;
-        else if (r.ultimaAtividade > (antes ?? 0) && !nova) nova = r;
+        if (r.id === atual.current || (antes === undefined && !atual.current)) vistas.current[r.id] = r.ultimaMensagem;
+        else if (r.ultimaMensagem > (antes ?? 0) && !nova) nova = r;
       }
       if (!atual.current && reunioes.length) escolher(reunioes[0].id);
       else setOutra(nova);
@@ -156,41 +122,6 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
     };
   }, [escolher]);
 
-  /** Uma ação por vez. A pausa no fim evita que um clique duplo atinja a mensagem seguinte. */
-  async function agir(fn: () => Promise<unknown>): Promise<boolean> {
-    if (travado.current) return false;
-    travado.current = true;
-    setOcupado(true);
-    setErro('');
-    let certo = true;
-    try {
-      await fn();
-    } catch (e) {
-      certo = false;
-      falhou(e);
-    }
-    acordar.current();
-    setTimeout(() => {
-      travado.current = false;
-      setOcupado(false);
-    }, 500);
-    return certo;
-  }
-
-  function falhou(e: unknown) {
-    if (e instanceof ErroApi && e.message === 'sessao') setExpirou(true);
-    else setErro(e instanceof ErroApi ? e.message : 'Sem conexão: a ação pode não ter sido feita. Confira e tente de novo.');
-  }
-
-  /** Fora da trava comum: tirar do ar não pode esperar outra ação terminar. */
-  async function tirar() {
-    setTirando(true);
-    setErro('');
-    await pedir('/api/estado', 'POST', { acao: 'tirar' }).catch(falhou);
-    acordar.current();
-    setTirando(false);
-  }
-
   /** Também fora da trava: o campo perde o foco no mesmo clique que aciona outro botão. */
   async function salvarTitulo(id: string, titulo: string) {
     await pedir('/api/reunioes', 'PATCH', { reuniao: id, titulo }).catch(falhou);
@@ -198,24 +129,10 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
     acordar.current();
   }
 
-  const mudar = (m: Mensagem, acao: string) =>
-    agir(() => pedir('/api/mensagens', 'PATCH', { reuniao: escolhida, id: m.id, acao }));
-
-  function exibir(m: Mensagem) {
-    if (m.destinoIncerto && confirmar !== m.id) {
-      armadoEm.current = Date.now();
-      return setConfirmar(m.id);
-    }
-    // A confirmação precisa ser um segundo gesto, não a repetição do primeiro.
-    if (m.destinoIncerto && Date.now() - armadoEm.current < 800) return;
-    setConfirmar(null);
-    agir(() => pedir('/api/estado', 'POST', { acao: 'exibir', reuniao: escolhida, id: m.id, confirmado: m.destinoIncerto }));
-  }
-
-  const rascunhar = (id: string, r: Rascunho | null) =>
-    setRascunhos((todos) => {
-      const { [id]: _, ...resto } = todos;
-      return r ? { ...resto, [id]: r } : resto;
+  const acao = ({ acao, ...resto }: Record<string, unknown> & { id: string; acao: string }) =>
+    agir(() => {
+      const corpo = { acao, reuniao: escolhida, ...resto };
+      return acao === 'exibir' ? pedir('/api/estado', 'POST', corpo) : pedir('/api/mensagens', 'PATCH', corpo);
     });
 
   if (!dados) {
@@ -230,41 +147,15 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
   const zoom = situacaoZoom(dados);
   const reuniao = lista.find((r) => r.id === escolhida) ?? null;
   const origemNoAr = lista.find((r) => r.id === dados.estado.reuniao);
-  const daAba = fila.filter((m) => m.situacao === aba);
-  if (aba === 'exibida') daAba.sort((a, b) => (b.exibidaEm ?? 0) - (a.exibidaEm ?? 0));
-  if (aba === 'descartada') daAba.reverse();
-
   return (
     <main className="painel">
-      <header className="topo">
-        <h1>GetMeetingChat</h1>
-        <div>
-          <div className={zoom.ok ? 'situacao' : 'situacao ruim'}>{zoom.texto}</div>
-          <div className={offline ? 'situacao ruim' : 'situacao'} role="status">
-            {offline ? 'Servidor: sem conexão. Tentando de novo; o GC mantém o que está na tela.' : 'Servidor: conectado'}
-          </div>
-        </div>
-      </header>
+      <Topo titulo="GetMeetingChat" zoom={zoom} offline={offline} />
 
       {expirou && <div className="aviso" role="alert"><span>Sua sessão encerrou.</span><a href="/entrar">Entrar de novo</a></div>}
 
-      <section className={dados.estado.visivel ? 'bloco noar ativo' : 'bloco noar'} aria-label="No ar agora">
-        <div className="linha">
-          <div className="conteudo">
-            <h2>No ar agora</h2>
-            {dados.estado.visivel ? (
-              <>
-                <div className="nome">{dados.estado.nome || 'Sem nome'}</div>
-                <p className="texto">{dados.estado.texto}</p>
-                {dados.estado.reuniao !== escolhida && origemNoAr && <div className="fraco">De: {nomeReuniao(origemNoAr)}</div>}
-                <div className="fraco">{dados.estado.restanteMs === null ? 'Fica no ar até você tirar.' : `Sai sozinho em ${Math.ceil(dados.estado.restanteMs / 1000)} s`}</div>
-              </>
-            ) : <div className="fraco">Nada no ar.</div>}
-          </div>
-          <button className="perigo" disabled={!dados.estado.visivel || tirando}
-            onClick={tirar}>Tirar do ar</button>
-        </div>
-      </section>
+      <NoArAgora estado={dados.estado} tirando={tirando}
+        de={dados.estado.reuniao !== escolhida && origemNoAr ? nomeReuniao(origemNoAr) : undefined}
+        tirar={() => tirar(() => pedir('/api/estado', 'POST', { acao: 'tirar' }))} />
 
       {outra && (
         <div className="aviso" role="status">
@@ -292,68 +183,14 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
             <p className="alerta-texto">O número desta reunião não foi identificado. Mensagens de reuniões diferentes podem estar misturadas aqui.</p>
           )}
 
-          <div className="abas" role="tablist">
-            {ABAS.map(([s, rotulo]) => (
-              <button key={s} role="tab" aria-selected={aba === s} onClick={() => { setAba(s); setConfirmar(null); }}>
-                {rotulo} ({fila.filter((m) => m.situacao === s).length})
-              </button>
-            ))}
-          </div>
-
-          {!daAba.length && <p className="fraco">{VAZIO[aba]}</p>}
-          <ul className="lista">
-            {daAba.map((m) => {
-              const chave = `${reuniao.id}|${m.id}`;
-              const r = rascunhos[chave];
-              return (
-                <li key={m.id} className="bloco" data-mensagem={m.id}>
-                  <div className="cabeca">
-                    <span className="nome">{m.nome || 'Sem nome'}</span>
-                    <span className="fraco">
-                      {hora(m.chegouEm)}{m.origem === 'pergunta' && ' · Pergunta'}{m.exibidaEm && ` · no ar às ${hora(m.exibidaEm)}`}
-                    </span>
-                  </div>
-                  {!m.nome && <p className="alerta-texto">Autor não identificado. Edite para incluir o nome.</p>}
-                  {m.destinoIncerto && <p className="alerta-texto">Destino não identificado: pode ser uma mensagem privada.</p>}
-                  {r ? (
-                    <form style={{ display: 'grid', gap: 8 }} onSubmit={async (e) => {
-                      e.preventDefault();
-                      if (await agir(() => pedir('/api/mensagens', 'PATCH', { reuniao: reuniao.id, id: m.id, acao: 'editar', ...r }))) rascunhar(chave, null);
-                    }}>
-                      <input aria-label="Nome" disabled={ocupado} value={r.nome} maxLength={100} onChange={(e) => rascunhar(chave, { ...r, nome: e.target.value })} />
-                      <textarea aria-label="Mensagem" disabled={ocupado} rows={4} value={r.texto} maxLength={2000} required onChange={(e) => rascunhar(chave, { ...r, texto: e.target.value })} />
-                      <div className="acoes">
-                        <button className="principal" disabled={ocupado}>Salvar</button>
-                        <button type="button" onClick={() => rascunhar(chave, null)}>Cancelar</button>
-                      </div>
-                    </form>
-                  ) : (
-                    <>
-                      <p className="texto">{m.texto}</p>
-                      <div className="acoes">
-                        {aba === 'descartada' ? (
-                          <button disabled={ocupado} onClick={() => mudar(m, 'recuperar')}>Recuperar</button>
-                        ) : (
-                          <>
-                            <button className={confirmar === m.id ? 'alerta' : 'principal'} disabled={ocupado}
-                              onKeyDown={(e) => { if (e.repeat) e.preventDefault(); }}
-                              onClick={(e) => { if (e.detail < 2) exibir(m); }}>
-                              {confirmar === m.id ? 'Confirmar: colocar no ar' : 'Colocar no ar'}
-                            </button>
-                            {aba !== 'guardada' && <button disabled={ocupado} onClick={() => mudar(m, 'guardar')}>Guardar</button>}
-                            <button onClick={() => rascunhar(chave, { nome: m.nome, texto: m.texto })}>Editar</button>
-                            <button disabled={ocupado} onClick={() => mudar(m, 'descartar')}>Descartar</button>
-                          </>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <Fila reuniao={reuniao.id} fila={fila} ocupado={ocupado} rascunhos={rascunhos} acao={acao} />
         </>
       ) : <p className="fraco">Nenhuma reunião ainda. Ela aparece aqui quando a extensão enviar a primeira mensagem.</p>}
+
+      <details className="bloco">
+        <summary>Moderadores</summary>
+        <Moderadores base={baseGc} sugerido={dados.sinal?.numero ?? reuniao?.numero ?? ''} aoFalhar={falhou} />
+      </details>
 
       <details className="bloco">
         <summary>GC, histórico e configurações</summary>
@@ -370,7 +207,7 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
         )}
       </details>
 
-      {erro && <div className="erro" role="alert" onClick={() => setErro('')}>{erro}</div>}
+      <Aviso erro={erro} fechar={limparErro} />
     </main>
   );
 }

@@ -1,7 +1,7 @@
 import type { Armazenamento } from './armazenamento.ts';
 import { ErroHttp } from './erros.ts';
 import type {
-  Config, EstadoPublico, Mensagem, MensagemRecebida, NoAr, RespostaPainel, Reuniao, Sinal,
+  Acesso, Config, EstadoPublico, Mensagem, MensagemRecebida, NoAr, RespostaModerador, RespostaPainel, Reuniao, Sinal,
 } from './tipos.ts';
 
 export const DIA = 24 * 60 * 60;
@@ -14,12 +14,15 @@ const REUNIOES = 'gc:reunioes';
 const ESTADO = 'gc:estado';
 const CONFIG = 'gc:config';
 const ZOOM = 'gc:zoom';
+const ACESSOS = 'gc:acessos';
+const kAcesso = (id: string) => `gc:acesso:${id}`;
 const kMsgs = (s: string) => `gc:msgs:${s}`;
 const kVersao = (s: string) => `gc:versao:${s}`;
 /** Aponta para a sessão aberta de cada número. Some após 6 h sem atividade. */
 const kAtual = (n: string) => `gc:atual:${n}`;
 /** Campo à parte no hash de reuniões, para a atividade não sobrescrever um título recém-editado. */
 const cAtividade = (s: string) => `${s}:atividade`;
+const cMensagem = (s: string) => `${s}:mensagem`;
 
 const ler = <T>(texto: string | null): T | null => (texto ? (JSON.parse(texto) as T) : null);
 
@@ -71,7 +74,10 @@ export async function receber(db: Armazenamento, msgs: MensagemRecebida[], agora
     await db.hsetNx(REUNIOES, [[sessao, JSON.stringify({ numero, titulo: '', inicio: agora })]]);
     await db.expirar([kAtual(numero)], SEIS_HORAS);
     // Mesmo sem novas: um reenvio pode vir de um lote gravado que falhou antes de avisar o painel.
-    if (n) await aplicarLimite(db, sessao);
+    if (n) {
+      await aplicarLimite(db, sessao);
+      await db.hset(REUNIOES, cMensagem(sessao), String(agora));
+    }
     await marcarMudanca(db, sessao, agora);
     novas += n;
   }
@@ -100,20 +106,31 @@ async function obterMensagem(db: Armazenamento, sessao: string, id: string): Pro
   return m;
 }
 
+/** Muda só os campos pedidos. Se outro aparelho gravou no meio, relê e tenta de novo, sem apagar a mudança dele. */
+async function mudarCampos(db: Armazenamento, sessao: string, id: string, campos: Partial<Mensagem>) {
+  for (let i = 0; i < 5; i++) {
+    const antes = await db.hget(kMsgs(sessao), id);
+    if (!antes) throw new ErroHttp(404, 'Mensagem não encontrada.');
+    if (await db.hTrocar(kMsgs(sessao), id, antes, JSON.stringify({ ...JSON.parse(antes), ...campos }))) return;
+  }
+  throw new ErroHttp(409, 'A mensagem está sendo alterada em outro lugar. Tente de novo.');
+}
+
 export type AcaoMensagem =
-  | { acao: 'editar'; nome: string; texto: string }
+  | { acao: 'editar'; nome?: string; texto?: string }
   | { acao: 'guardar' | 'descartar' | 'recuperar' };
 
 export async function alterar(db: Armazenamento, sessao: string, id: string, a: AcaoMensagem, agora = Date.now()) {
-  const m = await obterMensagem(db, sessao, id);
-  if (a.acao === 'editar') Object.assign(m, { nome: a.nome, texto: a.texto });
-  else m.situacao = ({ guardar: 'guardada', descartar: 'descartada', recuperar: 'nova' } as const)[a.acao];
-  await db.hset(kMsgs(sessao), id, JSON.stringify(m));
+  await mudarCampos(db, sessao, id, a.acao === 'editar'
+    ? { ...(a.nome !== undefined && { nome: a.nome }), ...(a.texto !== undefined && { texto: a.texto }) }
+    : { situacao: ({ guardar: 'guardada', descartar: 'descartada', recuperar: 'nova' } as const)[a.acao] });
   await marcarMudanca(db, sessao, agora);
 }
 
 export async function exibir(db: Armazenamento, sessao: string, id: string, confirmado: boolean, agora = Date.now()) {
   const m = await obterMensagem(db, sessao, id);
+  // Outra pessoa pode ter descartado enquanto a tela ainda mostrava a mensagem.
+  if (m.situacao === 'descartada') throw new ErroHttp(409, 'Esta mensagem foi descartada. Recupere antes de exibir.');
   if (m.destinoIncerto && !confirmado) {
     throw new ErroHttp(409, 'O destino desta mensagem não foi identificado. Confirme antes de exibir.');
   }
@@ -123,9 +140,7 @@ export async function exibir(db: Armazenamento, sessao: string, id: string, conf
   };
   await db.set(ESTADO, JSON.stringify(noAr), DIA);
   await db.expirar([CONFIG], DIA);
-  m.situacao = 'exibida';
-  m.exibidaEm = agora;
-  await db.hset(kMsgs(sessao), id, JSON.stringify(m));
+  await mudarCampos(db, sessao, id, { situacao: 'exibida', exibidaEm: agora });
   await marcarMudanca(db, sessao, agora);
 }
 
@@ -170,17 +185,18 @@ export async function reunioes(db: Armazenamento, agora = Date.now()): Promise<R
   const vivas: Reuniao[] = [];
   const vencidas: string[] = [];
   for (const [campo, valor] of Object.entries(tudo)) {
-    if (campo.endsWith(':atividade')) {
-      if (!tudo[campo.slice(0, -':atividade'.length)]) vencidas.push(campo);
+    const extra = campo.indexOf(':');
+    if (extra >= 0) {
+      if (!tudo[campo.slice(0, extra)]) vencidas.push(campo);
       continue;
     }
-    const dados = JSON.parse(valor) as Omit<Reuniao, 'id' | 'ultimaAtividade'>;
+    const dados = JSON.parse(valor) as Omit<Reuniao, 'id' | 'ultimaAtividade' | 'ultimaMensagem'>;
     const ultimaAtividade = Number(tudo[cAtividade(campo)] ?? dados.inicio);
-    if (agora - ultimaAtividade >= DIA * 1000) vencidas.push(campo, cAtividade(campo));
-    else vivas.push({ id: campo, ...dados, ultimaAtividade });
+    if (agora - ultimaAtividade >= DIA * 1000) vencidas.push(campo, cAtividade(campo), cMensagem(campo));
+    else vivas.push({ id: campo, ...dados, ultimaAtividade, ultimaMensagem: Number(tudo[cMensagem(campo)] ?? dados.inicio) });
   }
   if (vencidas.length) await db.hdel(REUNIOES, ...vencidas);
-  return vivas.sort((a, b) => b.ultimaAtividade - a.ultimaAtividade);
+  return vivas.sort((a, b) => b.ultimaMensagem - a.ultimaMensagem);
 }
 
 export async function renomear(db: Armazenamento, sessao: string, titulo: string) {
@@ -196,7 +212,7 @@ export async function apagar(db: Armazenamento, sessao: string) {
     if (atual === sessao) await db.del(kAtual(dados.numero));
   }
   await db.del(kMsgs(sessao), kVersao(sessao));
-  await db.hdel(REUNIOES, sessao, cAtividade(sessao));
+  await db.hdel(REUNIOES, sessao, cAtividade(sessao), cMensagem(sessao));
 }
 
 export async function painel(
@@ -230,6 +246,80 @@ export async function exportar(db: Armazenamento, sessao: string) {
       situacao: m.situacao, foiAoArEm: iso(m.exibidaEm),
     })),
   };
+}
+
+// ---------- Moderador ----------
+
+export async function criarAcesso(
+  db: Armazenamento, p: { numero: string; nome: string; horas: number }, agora = Date.now(),
+): Promise<Acesso> {
+  if ((await acessos(db, agora)).length >= 20) throw new ErroHttp(409, 'Já existem 20 links ativos. Cancele algum antes.');
+  const novo: Acesso = { id: crypto.randomUUID(), numero: p.numero, nome: p.nome, expiraEm: agora + p.horas * 3600_000 };
+  // A lista vem antes: um link que funciona nunca fica de fora dela, senão não daria para cancelar.
+  await db.hset(ACESSOS, novo.id, JSON.stringify(novo));
+  await db.expirar([ACESSOS], 8 * DIA);
+  await db.set(kAcesso(novo.id), novo.numero, p.horas * 3600);
+  return novo;
+}
+
+export async function acessos(db: Armazenamento, agora = Date.now()): Promise<Acesso[]> {
+  const todos = Object.values(await db.hgetall(ACESSOS)).map((x) => JSON.parse(x) as Acesso);
+  const vencidos = todos.filter((a) => a.expiraEm <= agora);
+  if (vencidos.length) await db.hdel(ACESSOS, ...vencidos.map((a) => a.id));
+  return todos.filter((a) => a.expiraEm > agora).sort((a, b) => a.expiraEm - b.expiraEm);
+}
+
+export async function cancelarAcesso(db: Armazenamento, id: string) {
+  await db.del(kAcesso(id)); // primeiro o que dá acesso, depois a lista
+  await db.hdel(ACESSOS, id);
+}
+
+type Credencial = { numero: string; id: string };
+const daReuniao = (sessao: string | null | undefined, numero: string) => !!sessao?.startsWith(`${numero}-`);
+
+/** Em uso normal, um único comando no Redis por consulta. */
+export async function painelModerador(
+  db: Armazenamento, c: Credencial, p: { reuniao: string | null; versao: number }, agora = Date.now(),
+): Promise<RespostaModerador> {
+  const conhecida = daReuniao(p.reuniao, c.numero) ? p.reuniao : null;
+  const [ativo, e, cfg, z, atual, v] = await db.mget(
+    kAcesso(c.id), ESTADO, CONFIG, ZOOM, kAtual(c.numero), kVersao(conhecida ?? '-'),
+  );
+  if (ativo !== c.numero) throw new ErroHttp(401, 'Este link foi cancelado ou venceu.');
+
+  const reuniao = atual ?? conhecida;
+  let versao = Number(v ?? 0);
+  if (reuniao && reuniao !== conhecida) versao = Number((await db.mget(kVersao(reuniao)))[0] ?? 0);
+
+  const noAr = ler<NoAr>(e);
+  const publico = resolver(noAr, ler<Config>(cfg) ?? CONFIG_PADRAO, agora);
+  const deOutra = publico.visivel && !daReuniao(noAr!.reuniao, c.numero);
+  const sinal = ler<Sinal>(z);
+  const resposta: RespostaModerador = {
+    agora, numero: c.numero, reuniao, versao,
+    estado: { ...publico, ...(deOutra ? { nome: '', texto: '' } : {}), deOutra },
+    sinal: sinal?.numero === c.numero ? sinal : null,
+  };
+  if (reuniao && (reuniao !== conhecida || versao !== p.versao)) resposta.mensagens = await mensagens(db, reuniao);
+  return resposta;
+}
+
+/** Toda ação do moderador passa por aqui: link ativo e reunião dele. */
+export async function exigirModerador(db: Armazenamento, c: Credencial, reuniao?: string) {
+  const [ativo] = await db.mget(kAcesso(c.id));
+  if (ativo !== c.numero) throw new ErroHttp(401, 'Este link foi cancelado ou venceu.');
+  if (reuniao !== undefined && !daReuniao(reuniao, c.numero)) throw new ErroHttp(403, 'Este link é de outra reunião.');
+}
+
+/** `exibicao` é o que ele via ao clicar: se já mudou, não tira a mensagem de outra pessoa por engano. */
+export async function tirarModerador(db: Armazenamento, c: Credencial, exibicao: string) {
+  const [e] = await db.mget(ESTADO);
+  const noAr = ler<NoAr>(e);
+  if (!noAr) return;
+  if (!daReuniao(noAr.reuniao, c.numero)) throw new ErroHttp(403, 'O que está no ar é de outra reunião.');
+  if (noAr.exibicao !== exibicao || !(await db.delSe(ESTADO, e!))) {
+    throw new ErroHttp(409, 'A mensagem no ar acabou de mudar. Confira e tente de novo.');
+  }
 }
 
 /** Até 10 tentativas de senha por IP a cada 15 minutos. */

@@ -54,14 +54,23 @@ export function idMensagem(v: unknown): string {
   if (!texto(v, 200, 1)) throw new ErroHttp(400, 'Mensagem inválida.');
   return v;
 }
-export function edicao(o: Obj): { nome: string; texto: string } {
-  if (!texto(o.nome, MAX_NOME)) throw new ErroHttp(400, `O nome pode ter até ${MAX_NOME} caracteres.`);
-  if (!texto(o.texto, MAX_TEXTO, 1)) throw new ErroHttp(400, `A mensagem precisa ter de 1 a ${MAX_TEXTO} caracteres.`);
-  return { nome: o.nome.trim(), texto: o.texto.trim() };
+/** Só os campos alterados: corrigir o texto não desfaz o nome que outra pessoa acabou de corrigir. */
+export function edicao(o: Obj): { nome?: string; texto?: string } {
+  if (o.nome === undefined && o.texto === undefined) throw new ErroHttp(400, 'Nada para alterar.');
+  if (o.nome !== undefined && !texto(o.nome, MAX_NOME)) throw new ErroHttp(400, `O nome pode ter até ${MAX_NOME} caracteres.`);
+  if (o.texto !== undefined && !texto(o.texto, MAX_TEXTO, 1)) throw new ErroHttp(400, `A mensagem precisa ter de 1 a ${MAX_TEXTO} caracteres.`);
+  return { nome: o.nome?.trim(), texto: o.texto?.trim() };
 }
 export function titulo(v: unknown): string {
   if (!texto(v, 100)) throw new ErroHttp(400, 'O título pode ter até 100 caracteres.');
   return v.trim();
+}
+export function acesso(o: Obj): { numero: string; nome: string; horas: number } {
+  const numero = typeof o.numero === 'string' ? o.numero.replace(/[\s-]/g, '') : '';
+  if (!/^\d{9,12}$/.test(numero)) throw new ErroHttp(400, 'O número da reunião precisa ter de 9 a 12 dígitos.');
+  if (!texto(o.nome, 60)) throw new ErroHttp(400, 'O nome pode ter até 60 caracteres.');
+  if (o.horas !== 24 && o.horas !== 168) throw new ErroHttp(400, 'Validade inválida.');
+  return { numero, nome: o.nome.trim(), horas: o.horas };
 }
 export function config(o: Obj): Config {
   if (typeof o.cor !== 'string' || !/^#[0-9a-f]{6}$/i.test(o.cor)) throw new ErroHttp(400, 'Cor inválida.');

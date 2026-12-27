@@ -27,6 +27,8 @@ export interface Reuniao {
   titulo: string;
   inicio: number;
   ultimaAtividade: number;
+  /** Só chegada de mensagem; a atividade também muda quando alguém trata a fila. */
+  ultimaMensagem: number;
 }
 
 export interface NoAr {
@@ -60,6 +62,24 @@ export interface EstadoPublico {
   texto: string;
   cor: string;
   restanteMs: number | null;
+}
+
+/** Link do moderador: vale para um número do Zoom até vencer ou ser cancelado. */
+export interface Acesso {
+  id: string;
+  numero: string;
+  nome: string;
+  expiraEm: number;
+}
+
+export interface RespostaModerador {
+  agora: number;
+  numero: string;
+  reuniao: string | null;
+  versao: number;
+  estado: EstadoPublico & { deOutra: boolean };
+  sinal: Sinal | null;
+  mensagens?: Mensagem[];
 }
 
 export interface RespostaPainel {

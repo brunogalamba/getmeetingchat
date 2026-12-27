@@ -34,11 +34,22 @@ Sem Redis configurado, a fila fica na memória: some quando o servidor para. Em 
 - No painel, copie o link do GC e use num input **Web Browser** do vMix, em 1920 x 1080. O mesmo link serve para todas as reuniões.
 - Mensagens privadas não saem do computador: são só contadas na janela da extensão. Se o destino não puder ser identificado, a mensagem chega com aviso e pede um segundo clique.
 
+## Painel do Moderador
+
+Para outra pessoa escolher o que vai ao ar, sem acesso às configurações:
+
+1. No painel, abra **Moderadores**, confira o número da reunião e clique em **Criar link do moderador**. Dá para criar antes do evento.
+2. Mande o link em conversa privada. A pessoa abre no computador ou no celular, sem senha.
+
+- O link vale só para aquele número de reunião, por 24 horas ou 7 dias. Quem tiver o link pode colocar mensagens no ar.
+- **Cancelar acesso** corta o link em segundos.
+- O GC é um só: se duas pessoas colocarem mensagens no ar quase juntas, vale a última.
+
 ## Dados e segurança
 
 - Mensagens e nomes ficam no servidor por até 24 horas após a última atividade, ou até você apagar. Para guardar o histórico, use **Baixar JSON** logo após o evento.
 - Não divulgue o link do GC. Se ele vazar, troque `CHAVE_GC`, reinicie o app (ou publique de novo) e copie o link novo para o vMix.
-- Trocar `CHAVE_CAPTURA` exige atualizar a chave na extensão. Trocar `SENHA_PAINEL` ou `SEGREDO_SESSAO` encerra as sessões abertas.
+- Trocar `CHAVE_CAPTURA` exige atualizar a chave na extensão. Trocar `SENHA_PAINEL` encerra as sessões abertas do painel. Trocar `SEGREDO_SESSAO` encerra as sessões e invalida todos os links de moderador.
 - Este repositório é público. Nunca publique `.env.local`, JSON de reuniões nem capturas de tela com nomes reais. Depois de clonar, ative a trava de commit: `git config core.hooksPath .githooks`
 
 ## Se algo der errado
@@ -56,3 +67,9 @@ npm test
 ```
 
 Usam um Zoom falso, dados fictícios e portas próprias (3101 a 3103).
+
+Para repetir contra um Redis de teste, crie `web/.env.redis-teste` com `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` de um banco **separado do de produção** e rode `REDIS=1 npm test`. Cada execução usa um prefixo próprio nas chaves, e tudo expira em até 24 horas.
+
+## Consumo do Redis
+
+Com um GC e um painel abertos, são cerca de 7 mil comandos por hora. O plano gratuito da Upstash tinha 500 mil por mês em dezembro de 2026, ou umas 70 horas de uso. Cada moderador conectado soma cerca de 2.400 por hora. O GC consulta o tempo todo, mesmo sem nada no ar: feche o input no vMix quando não estiver em evento.

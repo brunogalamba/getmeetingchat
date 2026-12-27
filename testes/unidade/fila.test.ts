@@ -74,7 +74,7 @@ test('sessões vencidas somem da lista e do hash', async () => {
   await f.receber(db, [msg('b', { numero: '987654321' })], r.agora);
   r.agora += 5 * H;
   assert.deepEqual((await f.reunioes(db, r.agora)).map((x) => x.numero), ['987654321']);
-  assert.equal(Object.keys(await db.hgetall('gc:reunioes')).length, 2);
+  assert.equal(Object.keys(await db.hgetall('gc:reunioes')).length, 3);
 });
 
 test('saída automática é resolvida pelo servidor', async () => {
@@ -163,4 +163,69 @@ test('lotes seguidos mantêm a ordem', async () => {
   await f.receber(db, [msg('b')], T0 + 10);
   const [{ id }] = await f.reunioes(db, T0);
   assert.equal((await f.mensagens(db, id)).at(-1)?.id, 'b');
+});
+
+test('moderador: só a reunião do link, até vencer ou ser cancelado', async () => {
+  const { db, r } = montar();
+  await f.receber(db, [msg('a'), msg('z', { numero: '987654321' })], T0);
+  const minha = (await f.reunioes(db, T0)).find((x) => x.numero === '123456789')!.id;
+  const outra = (await f.reunioes(db, T0)).find((x) => x.numero === '987654321')!.id;
+  const link = await f.criarAcesso(db, { numero: '123456789', nome: 'Bia', horas: 24 }, T0);
+  const cred = { numero: link.numero, id: link.id };
+  const ver = (reuniao: string | null, versao = -1) => f.painelModerador(db, cred, { reuniao, versao }, r.agora);
+
+  const p = await ver(null);
+  assert.equal(p.reuniao, minha);
+  assert.deepEqual(p.mensagens?.map((m) => m.id), ['a']);
+  assert.equal((await ver(minha, p.versao)).mensagens, undefined);
+  assert.equal((await ver(outra)).reuniao, minha); // pedir outra reunião não adianta
+  await assert.rejects(f.exigirModerador(db, cred, outra), { status: 403 });
+
+  // O que está no ar por outra reunião aparece sem conteúdo e não pode ser tirado por ele.
+  await f.exibir(db, outra, 'z', false, T0);
+  const q = await ver(minha);
+  assert.deepEqual([q.estado.visivel, q.estado.deOutra, q.estado.texto, q.estado.nome], [true, true, '', '']);
+  await assert.rejects(f.tirarModerador(db, cred, q.estado.exibicao!), { status: 403 });
+  await f.exibir(db, minha, 'a', false, T0);
+  await assert.rejects(f.tirarModerador(db, cred, 'antiga'), { status: 409 });
+  await f.tirarModerador(db, cred, (await ver(minha)).estado.exibicao!);
+  assert.equal((await f.estadoGc(db, T0)).visivel, false);
+
+  // Número não serve com o id de outro link.
+  await assert.rejects(f.exigirModerador(db, { numero: '987654321', id: link.id }), { status: 401 });
+
+  const outro = await f.criarAcesso(db, { numero: '123456789', nome: '', horas: 168 }, T0);
+  await f.cancelarAcesso(db, outro.id);
+  await assert.rejects(f.exigirModerador(db, { numero: outro.numero, id: outro.id }), { status: 401 });
+  r.agora += 24 * H;
+  await assert.rejects(ver(null), { status: 401 });
+  assert.equal((await f.acessos(db, r.agora)).length, 0);
+});
+
+test('chave do moderador: assinatura, adulteração e formato', async () => {
+  Object.assign(process.env, { SENHA_PAINEL: 'p', SEGREDO_SESSAO: 's'.repeat(32), CHAVE_CAPTURA: 'c'.repeat(32), CHAVE_GC: 'g'.repeat(32) });
+  const { chaveModerador, lerChaveModerador } = await import('../../web/lib/auth.ts');
+  const c = chaveModerador('123456789', 'abc');
+  assert.deepEqual(lerChaveModerador(c), { numero: '123456789', id: 'abc' });
+  for (const ruim of ['', 'a.b.c', c.replace('123456789', '987654321'), c.replace('.abc.', '.abd.'), `${c}.x`, c.slice(0, -1)]) {
+    assert.equal(lerChaveModerador(ruim), null, ruim);
+  }
+});
+
+test('duas pessoas: descartada não vai ao ar e correções em campos diferentes convivem', async () => {
+  const { db } = montar();
+  await f.receber(db, [msg('a'), msg('b')], T0);
+  await f.receber(db, [msg('z', { numero: '987654321' })], T0 + 1000);
+  const id = (await f.reunioes(db, T0)).find((x) => x.numero === '123456789')!.id;
+  await f.alterar(db, id, 'a', { acao: 'descartar' }, T0);
+  await assert.rejects(f.exibir(db, id, 'a', true, T0), { status: 409 });
+  assert.equal((await f.estadoGc(db, T0)).visivel, false);
+  await Promise.all([
+    f.alterar(db, id, 'b', { acao: 'editar', nome: 'Nome novo' }, T0 + 5000),
+    f.alterar(db, id, 'b', { acao: 'editar', texto: 'texto novo' }, T0 + 5000),
+  ]);
+  const b = (await f.mensagens(db, id)).find((m) => m.id === 'b')!;
+  assert.deepEqual([b.nome, b.texto], ['Nome novo', 'texto novo']);
+  // Tratar a fila não conta como mensagem nova.
+  assert.equal((await f.reunioes(db, T0 + 5000))[0].numero, '987654321');
 });
