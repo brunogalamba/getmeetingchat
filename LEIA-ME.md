@@ -88,3 +88,9 @@ Para repetir contra um Redis de teste, crie `web/.env.redis-teste` com `UPSTASH_
 ## Consumo do Redis
 
 Com um GC e um painel abertos, são cerca de 7 mil comandos por hora. O plano gratuito da Upstash tinha 500 mil por mês em dezembro de 2026, ou umas 70 horas de uso. Cada moderador conectado soma cerca de 2.400 por hora. O GC consulta o tempo todo, mesmo sem nada no ar: ele não entra na pausa automática. Feche o input no vMix quando não estiver em evento.
+
+## Licença
+
+Copyright (c) 2026 Bruno Galamba
+
+Software livre sob a [GNU General Public License, versão 3](LICENSE). Você pode usar, estudar, alterar e distribuir. Ao distribuir, com ou sem alterações, mantenha os avisos de autoria, indique o que mudou e forneça o código-fonte sob a mesma licença. O programa vem sem nenhuma garantia.

@@ -1,6 +1,7 @@
 {
   "name": "getmeetingchat-testes",
   "private": true,
+  "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "unidade": "node --test unidade/*.test.ts",
