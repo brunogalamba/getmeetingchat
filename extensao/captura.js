@@ -57,7 +57,7 @@
       for (const l of listas) rolarAteOFim(l);
     }
     if (listas.length && raiz.querySelector(SEL.abaPrivada)) avisar('chat-privado');
-    else avisar(listas.length || perguntas.length ? 'capturando' : numero && naReuniao() ? 'chat-fechado' : 'sem-reuniao');
+    else avisar(listas.length ? 'capturando' : perguntas.length || (numero && naReuniao()) ? 'chat-fechado' : 'sem-reuniao');
   }
 
   // ---------- Número da reunião ----------

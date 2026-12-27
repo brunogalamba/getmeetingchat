@@ -1,6 +1,6 @@
 html, body { height: 100%; }
 .espera { max-width: 520px; margin: 0 auto; padding: 18vh 20px 0; }
-.pausa button { margin-top: 12px; }
+.pausa button { margin-top: 12px; margin-right: 12px; }
 .painel {
   height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); font-size: 15px; line-height: 1.4;
   grid-template: 'topo topo' auto 'fila lado' minmax(0, 1fr) / minmax(0, 1fr) 384px;

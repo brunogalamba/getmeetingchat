@@ -100,7 +100,7 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
           proximaLista.current = Date.now() + 10_000;
           receberLista(r.reunioes ?? []);
         }
-        if (avaliar(r.sinal, r.agora)) repetir = true; // voltou: busca a lista já
+        if (avaliar(r.sinal, r.agora, id === atual.current && !!r.mensagens)) repetir = true; // voltou: busca a lista já
         setOffline(false);
         setExpirou(false);
         intervalo = 1500;
@@ -138,7 +138,7 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
     agir(() => {
       const corpo = { acao, reuniao: escolhida, ...resto };
       return acao === 'exibir' ? pedir('/api/estado', 'POST', corpo) : pedir('/api/mensagens', 'PATCH', corpo);
-    });
+    }, acao === 'exibir');
 
   if (!dados) {
     return (
@@ -149,7 +149,16 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
     );
   }
 
-  if (pausado) return <Pausa noAr={dados.estado.visivel} continuar={continuar} />;
+  const tirarDoAr = () => tirar(() => pedir('/api/estado', 'POST', { acao: 'tirar' }));
+  if (pausado) {
+    return (
+      <Pausa noAr={dados.estado.visivel} tirando={tirando} tirar={tirarDoAr} continuar={continuar}>
+        {expirou && <p role="alert">Sua sessão encerrou. <a href="/entrar">Entrar de novo</a></p>}
+        {offline && <p className="alerta-texto">Sem conexão com o servidor.</p>}
+        <Aviso erro={erro} fechar={limparErro} />
+      </Pausa>
+    );
+  }
 
   const zoom = situacaoZoom(dados);
   const reuniao = lista.find((r) => r.id === escolhida) ?? null;
@@ -182,7 +191,7 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
       <aside className="lado">
         <Monitor estado={dados.estado} previa={previa} tirando={tirando}
           de={dados.estado.reuniao !== escolhida && origemNoAr ? nomeReuniao(origemNoAr) : undefined}
-          tirar={() => tirar(() => pedir('/api/estado', 'POST', { acao: 'tirar' }))} />
+          tirar={tirarDoAr} />
         <Alertas zoom={zoom} offline={offline}>
           {expirou && <p>Sua sessão encerrou. <a href="/entrar">Entrar de novo</a></p>}
           {outra && (
@@ -249,7 +258,7 @@ function Apagar(p: { nome: string; ocupado: boolean; apagar: () => void }) {
   if (!aberto) return <button onClick={() => setAberto(true)}>Apagar esta reunião</button>;
   return (
     <div className="aviso">
-      <span>Apagar {p.nome} e todas as mensagens? Não dá para desfazer. Baixe o JSON antes se quiser guardar o histórico.</span>
+      <span>Apagar {p.nome} e todas as mensagens? Se uma delas estiver no ar, sai do ar. Não dá para desfazer. Baixe o JSON antes se quiser guardar o histórico.</span>
       <div className="acoes">
         <button className="perigo" disabled={p.ocupado} onClick={p.apagar}>Apagar de vez</button>
         <button onClick={() => setAberto(false)}>Cancelar</button>

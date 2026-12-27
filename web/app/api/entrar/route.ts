@@ -7,12 +7,21 @@ import { contarTentativa, zerarTentativas } from '../../../lib/fila.ts';
 import { corpo, json, rota } from '../../../lib/rota.ts';
 import { objeto } from '../../../lib/validar.ts';
 
+/** Insistência depois do limite é recusada aqui, sem gastar comandos do Redis. */
+const bloqueados = new Map<string, number>();
+
 export const POST = rota('livre', async (req) => {
   const { senha } = objeto(await corpo(req));
   // Só na Vercel o cabeçalho vem da plataforma. Fora dela o visitante poderia forjá-lo: contador único.
   const ip = (process.env.VERCEL && req.headers.get('x-forwarded-for')?.split(',')[0].trim()) || 'local';
+  const muitas = () => new ErroHttp(429, 'Muitas tentativas. Espere 15 minutos.');
+  if ((bloqueados.get(ip) ?? 0) > Date.now()) throw muitas();
   const db = armazenamento();
-  if (!(await contarTentativa(db, ip))) throw new ErroHttp(429, 'Muitas tentativas. Espere 15 minutos.');
+  if (!(await contarTentativa(db, ip))) {
+    if (bloqueados.size >= 10_000) bloqueados.clear();
+    bloqueados.set(ip, Date.now() + 60_000);
+    throw muitas();
+  }
   if (typeof senha !== 'string' || !iguais(senha, ambiente().SENHA_PAINEL)) throw new ErroHttp(401, 'Senha incorreta.');
   await zerarTentativas(db, ip);
   (await cookies()).set(COOKIE, criarSessao(), {

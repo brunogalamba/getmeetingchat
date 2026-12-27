@@ -16,11 +16,12 @@ const config: NextConfig = {
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'no-referrer' },
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+          { key: 'Content-Security-Policy', value: "object-src 'none'; base-uri 'none'; form-action 'self'" },
         ],
       },
       ...['/painel', '/entrar', '/moderador'].map((source) => ({
         source,
-        headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }],
+        headers: [{ key: 'Content-Security-Policy', value: "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" }],
       })),
     ];
   },

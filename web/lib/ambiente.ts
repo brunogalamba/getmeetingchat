@@ -17,5 +17,9 @@ export function ambiente(): Record<Nome, string> {
   if (chaves.some((c) => c.length < 32)) {
     throw new ErroConfig('SEGREDO_SESSAO, CHAVE_CAPTURA e CHAVE_GC precisam ter pelo menos 32 caracteres.');
   }
+  // Só em produção: no computador, a senha pode ser curta.
+  if (process.env.NODE_ENV === 'production' && v.SENHA_PAINEL.length < 16) {
+    throw new ErroConfig('SENHA_PAINEL precisa ter pelo menos 16 caracteres.');
+  }
   return v;
 }

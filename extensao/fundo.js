@@ -1,5 +1,8 @@
 'use strict';
 
+// O script que roda na página do Zoom não precisa ler a chave nem a fila.
+chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+
 const MAX_LOTE = 50;
 const MAX_BYTES = 150 * 1024; // o servidor aceita até 200 KB
 const PESO = { 'sem-reuniao': 0, 'chat-fechado': 1, 'chat-privado': 2, capturando: 3 };
@@ -12,13 +15,21 @@ function emSerie(fn) {
   vez = r.catch(() => {});
   return r;
 }
+const VALIDADE = 24 * 60 * 60 * 1000; // a mesma do servidor: nomes e mensagens não ficam no disco para sempre
 const lerFila = async () => (await chrome.storage.local.get('fila')).fila ?? [];
+/** Lê a fila apagando do disco o que venceu. O que veio de uma versão sem data ganha a de agora. */
+const podarFila = async () => {
+  const fila = await lerFila();
+  const vale = fila.filter((m) => !(m.em < Date.now() - VALIDADE)).map((m) => (m.em ? m : { ...m, em: Date.now() }));
+  if (vale.length < fila.length || fila.some((m) => !m.em)) await chrome.storage.local.set({ fila: vale });
+  return vale;
+};
 const idItem = (m) => `${m.numero}|${m.chave}`;
 
 const guardar = (novas) => emSerie(async () => {
   const fila = await lerFila();
   const ja = new Set(fila.map(idItem));
-  await chrome.storage.local.set({ fila: [...fila, ...novas.filter((m) => !ja.has(idItem(m)))] });
+  await chrome.storage.local.set({ fila: [...fila, ...novas.filter((m) => !ja.has(idItem(m))).map((m) => ({ ...m, em: Date.now() }))] });
 });
 const remover = (enviadas) => emSerie(async () => {
   const fora = new Set(enviadas.map(idItem));
@@ -61,7 +72,7 @@ async function descarregar() {
   clearTimeout(nova);
   try {
     for (;;) {
-      const fila = await emSerie(lerFila);
+      const fila = await emSerie(podarFila);
       if (!fila.length) break;
       const lote = [];
       let bytes = 0;
@@ -93,24 +104,27 @@ let ultimoResumo = '';
 function resumo() {
   let melhor = { estado: 'sem-reuniao', numero: null };
   let privadas = 0;
+  const capturando = new Set();
   for (const [id, q] of quadros) {
     if (Date.now() - q.em > 25_000) {
       quadros.delete(id);
       continue;
     }
     privadas += q.privadas;
+    if (q.estado === 'capturando' && q.numero) capturando.add(q.numero);
     // Com duas reuniões capturando, vale a aberta por último.
     if (PESO[q.estado] >= PESO[melhor.estado]) melhor = q;
   }
-  return { estado: melhor.estado, numero: melhor.numero, privadas };
+  capturando.delete(melhor.numero);
+  return { estado: melhor.estado, numero: melhor.numero, privadas, outras: [...capturando].sort().slice(0, 10) };
 }
 async function sinalizar(forcar = false) {
-  const { estado, numero } = resumo();
-  const chave = `${estado}|${numero}`;
+  const { estado, numero, outras } = resumo();
+  const chave = `${estado}|${numero}|${outras}`;
   if (!forcar && chave === ultimoResumo && Date.now() - ultimoSinal < 9500) return;
   ultimoResumo = chave;
   ultimoSinal = Date.now();
-  conexao = await pedir('/api/sinal', { estado, numero, pendentes: (await lerFila()).length });
+  conexao = await pedir('/api/sinal', { estado, numero, outras, pendentes: (await lerFila()).length });
 }
 
 /** Um iframe de outro domínio não enxerga o número: usa o que a página principal da aba informou. */

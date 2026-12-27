@@ -11,9 +11,17 @@ next-env.d.ts
 # Dados de reuniões e chaves: o repositório é público
 reuniao-*.json
 estrutura-zoom*.txt
+reuniao-*.csv
 *.har
 *.pem
 *.key
+*.p12
+.envrc
+# Capturas de tela podem mostrar nomes reais. Imagem de propósito: git add -f
+*.png
+*.jpg
+*.jpeg
+propostas/
 *.log
 .playwright-cli/
 .playwright-mcp/

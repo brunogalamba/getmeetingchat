@@ -39,12 +39,13 @@ export function lote(corpo: unknown): { validas: MensagemRecebida[]; recusadas: 
 }
 
 export function sinal(corpo: unknown): Omit<Sinal, 'em'> {
-  const { estado, numero, pendentes } = objeto(corpo);
+  const { estado, numero, pendentes, outras = [] } = objeto(corpo);
   if (
     (estado !== 'capturando' && estado !== 'chat-privado' && estado !== 'chat-fechado' && estado !== 'sem-reuniao') ||
-    !numeroZoom(numero) || !Number.isInteger(pendentes) || (pendentes as number) < 0
+    !numeroZoom(numero) || !Number.isInteger(pendentes) || (pendentes as number) < 0 ||
+    !Array.isArray(outras) || outras.length > 10 || !outras.every((n) => n !== null && numeroZoom(n))
   ) throw new ErroHttp(400, 'Sinal inválido.');
-  return { estado, numero, pendentes: pendentes as number };
+  return { estado, numero, pendentes: pendentes as number, ...(outras.length && { outras }) };
 }
 
 export function idReuniao(v: unknown): string {
@@ -54,6 +55,11 @@ export function idReuniao(v: unknown): string {
 export function idMensagem(v: unknown): string {
   if (!texto(v, 200, 1)) throw new ErroHttp(400, 'Mensagem inválida.');
   return v;
+}
+/** O que estava na tela de quem clicou em exibir. */
+export function visto(o: Obj): { nome: string; texto: string } {
+  if (typeof o.nome !== 'string' || typeof o.texto !== 'string') throw new ErroHttp(400, 'Página desatualizada. Recarregue e tente de novo.');
+  return { nome: o.nome, texto: o.texto };
 }
 /** Só os campos alterados: corrigir o texto não desfaz o nome que outra pessoa acabou de corrigir. */
 export function edicao(o: Obj): { nome?: string; texto?: string } {

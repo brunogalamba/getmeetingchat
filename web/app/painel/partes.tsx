@@ -38,6 +38,8 @@ export async function pedir(url: string, metodo = 'GET', dados?: unknown, chave?
 }
 
 const PAUSA_APOS = 15 * 60_000;
+/** Sem resposta por mais que isto, o computador dormiu ou a rede caiu. Aba oculta consulta a cada minuto. */
+const LACUNA = 3 * 60_000;
 /** Em pausa, uma consulta por minuto, só para notar que a captura voltou. */
 export const INTERVALO_PAUSA = 60_000;
 
@@ -46,6 +48,7 @@ export function usePausa(acordar: RefObject<() => void>) {
   const [pausado, setPausado] = useState(false);
   const emPausa = useRef(false);
   const ultimoUso = useRef(0);
+  const ultimaResposta = useRef(0);
   const mudar = (v: boolean) => {
     emPausa.current = v;
     setPausado(v);
@@ -59,9 +62,12 @@ export function usePausa(acordar: RefObject<() => void>) {
     return () => { for (const e of eventos) document.removeEventListener(e, usou, { capture: true }); };
   }, []);
 
-  /** Chamada a cada resposta. Diz se a tela acabou de sair da pausa. */
-  function avaliar(sinal: SinalZoom | null, agora: number): boolean {
-    if (sinal && agora - sinal.em <= 30_000 && sinal.estado !== 'sem-reuniao') {
+  /** Chamada a cada resposta; `mudou` diz se a fila veio diferente. Diz se a tela acabou de sair da pausa. */
+  function avaliar(sinal: SinalZoom | null, agora: number, mudou: boolean): boolean {
+    // Depois de uma lacuna o sinal ainda é o antigo: dá tempo de a captura voltar antes de pausar.
+    if (!emPausa.current && Date.now() - ultimaResposta.current > LACUNA) ultimoUso.current = Date.now();
+    ultimaResposta.current = Date.now();
+    if (mudou || (sinal && agora - sinal.em <= 30_000 && sinal.estado !== 'sem-reuniao')) {
       ultimoUso.current = Date.now();
       const voltou = emPausa.current;
       if (voltou) mudar(false);
@@ -78,13 +84,19 @@ export function usePausa(acordar: RefObject<() => void>) {
   return { pausado, emPausa, avaliar, continuar };
 }
 
-export function Pausa({ noAr, continuar }: { noAr: boolean; continuar: () => void }) {
+export function Pausa(p: { noAr: boolean; tirando: boolean; tirar: () => void; continuar: () => void; children: ReactNode }) {
   return (
     <main className="espera pausa">
       <h1>Captura encerrada</h1>
       <p role="status">O Zoom parou de enviar mensagens e ninguém usou esta tela por 15 minutos. Ela volta sozinha, em até 1 minuto, se a captura recomeçar.</p>
-      {noAr && <p className="alerta-texto">Ainda há uma mensagem no ar. A pausa não tira nada do ar.</p>}
-      <button className="principal" onClick={continuar}>Continuar</button>
+      {p.noAr && (
+        <>
+          <p className="alerta-texto">Ainda há uma mensagem no ar. A pausa não tira nada do ar.</p>
+          <button className="perigo" disabled={p.tirando} onClick={p.tirar}>Tirar do ar</button>
+        </>
+      )}
+      <button className="principal" onClick={p.continuar}>Continuar</button>
+      {p.children}
     </main>
   );
 }
@@ -95,6 +107,7 @@ export function useAcoes(acordar: RefObject<() => void>, aoExpirar: () => void) 
   const [tirando, setTirando] = useState(false);
   const [erro, setErro] = useState('');
   const travado = useRef(false);
+  const exibindo = useRef<Promise<{ exibicao?: string }> | null>(null);
   // Aqui, e não na fila, para sobreviver à troca e à exclusão de reuniões.
   const rascunhos: Rascunhos = useState({});
 
@@ -104,18 +117,21 @@ export function useAcoes(acordar: RefObject<() => void>, aoExpirar: () => void) 
   }
 
   /** Uma ação por vez. A pausa no fim evita que um clique duplo atinja a mensagem seguinte. */
-  async function agir(fn: () => Promise<unknown>): Promise<boolean> {
+  async function agir(fn: () => Promise<unknown>, exibe = false): Promise<boolean> {
     if (travado.current) return false;
     travado.current = true;
     setOcupado(true);
     setErro('');
     let certo = true;
     try {
-      await fn();
+      const p = fn();
+      if (exibe) exibindo.current = p as Promise<{ exibicao?: string }>;
+      await p;
     } catch (e) {
       certo = false;
       falhou(e);
     }
+    if (exibe) exibindo.current = null;
     acordar.current();
     setTimeout(() => {
       travado.current = false;
@@ -125,10 +141,22 @@ export function useAcoes(acordar: RefObject<() => void>, aoExpirar: () => void) 
   }
 
   /** Fora da trava comum: tirar do ar não pode esperar outra ação terminar. */
-  async function tirar(fn: () => Promise<unknown>) {
+  async function tirar(fn: (exibicao?: string) => Promise<unknown>) {
     setTirando(true);
     setErro('');
-    await fn().catch(falhou);
+    const pendente = exibindo.current;
+    try {
+      if (!pendente) await fn();
+      else {
+        // Uma exibição ainda a caminho pode chegar depois e pôr a mensagem no ar: tira agora e de novo.
+        const falha = await fn().then(() => null, (e: unknown) => e);
+        const nova = await pendente.catch(() => null);
+        if (nova) await fn(nova.exibicao);
+        else if (falha) throw falha;
+      }
+    } catch (e) {
+      falhou(e);
+    }
     acordar.current();
     setTirando(false);
   }
@@ -314,7 +342,7 @@ export function useFila(p: PropsFila, umaPorVez: boolean) {
     if (estaArmada(m) && Date.now() - armadoEm.current < (m.destinoIncerto ? 800 : 300)) return;
     setArmada(null);
     setFeito(null);
-    p.acao({ acao: 'exibir', id: m.id, confirmado: m.destinoIncerto });
+    p.acao({ acao: 'exibir', id: m.id, nome: m.nome, texto: m.texto, confirmado: m.destinoIncerto });
   }
   async function mover(m: Mensagem, acao: Mover) {
     if (ocupado) return;

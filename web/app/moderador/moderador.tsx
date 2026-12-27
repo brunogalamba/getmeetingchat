@@ -54,7 +54,7 @@ export default function Moderador() {
         if (r.mensagens) setFila(r.mensagens);
         reuniao = r.reuniao;
         versao = r.versao;
-        if (avaliar(r.sinal, r.agora)) repetir = true;
+        if (avaliar(r.sinal, r.agora, !!r.mensagens)) repetir = true;
         setOffline(false);
         intervalo = 1500;
       } catch (e) {
@@ -95,9 +95,16 @@ export default function Moderador() {
     );
   }
 
-  if (pausado) return <Pausa noAr={dados.estado.visivel && !dados.estado.deOutra} continuar={continuar} />;
-
   const enviar = (corpo: object) => pedir('/api/moderador', 'POST', corpo, chave.current);
+  const tirarDoAr = () => tirar((nova) => enviar({ acao: 'tirar', exibicao: nova ?? dados.estado.exibicao }));
+  if (pausado) {
+    return (
+      <Pausa noAr={dados.estado.visivel && !dados.estado.deOutra} tirando={tirando} tirar={tirarDoAr} continuar={continuar}>
+        {offline && <p className="alerta-texto">Sem conexão com o servidor.</p>}
+        <Aviso erro={erro} fechar={limparErro} />
+      </Pausa>
+    );
+  }
   const zoom = situacaoZoom(dados);
   return (
     <main className="painel uma-por-vez">
@@ -107,10 +114,10 @@ export default function Moderador() {
         <Sinais zoom={zoom} offline={offline} />
       </header>
       <Decisao reuniao={dados.reuniao ?? ''} fila={fila} ocupado={ocupado} rascunhos={rascunhos} aoArmar={setPrevia}
-        avisos={`${zoom.texto}|${offline}`} acao={(d) => agir(() => enviar({ reuniao: dados.reuniao, ...d }))} />
+        avisos={`${zoom.texto}|${offline}`} acao={(d) => agir(() => enviar({ reuniao: dados.reuniao, ...d }), d.acao === 'exibir')} />
       <aside className="lado">
         <Monitor estado={dados.estado} previa={previa} oculto={dados.estado.deOutra} tirando={tirando}
-          tirar={() => tirar(() => enviar({ acao: 'tirar', exibicao: dados.estado.exibicao }))} />
+          tirar={tirarDoAr} />
         <Alertas zoom={zoom} offline={offline} />
         <Atalhos />
       </aside>

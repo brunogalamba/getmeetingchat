@@ -53,6 +53,8 @@ export interface Config {
 export interface Sinal {
   estado: 'capturando' | 'chat-privado' | 'chat-fechado' | 'sem-reuniao';
   numero: string | null;
+  /** Com mais de uma reunião aberta no Chrome: as demais que também estão sendo capturadas. */
+  outras?: string[];
   pendentes: number;
   em: number;
 }

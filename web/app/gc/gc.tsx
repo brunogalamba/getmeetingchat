@@ -49,9 +49,11 @@ export default function Gc({ chave }: { chave: string }) {
       animando = false;
     }
 
-    function aplicar(e: EstadoPublico) {
+    function aplicar(e: EstadoPublico, demora: number) {
       setEstilo((antes) => (JSON.stringify(antes) === JSON.stringify({ modelo: e.modelo, cores: e.cores }) ? antes : { modelo: e.modelo, cores: e.cores }));
       clearTimeout(saida);
+      // Saiu aqui pelo tempo antigo, durante uma queda, mas o operador aumentou o tempo: volta.
+      if (e.exibicao === encerrada && (e.restanteMs === null || e.restanteMs - demora > 2000)) encerrada = '';
       if (e.visivel && e.exibicao && e.exibicao !== encerrada) {
         const exibicao = e.exibicao;
         alvo = { exibicao, nome: e.nome, texto: e.texto };
@@ -68,12 +70,14 @@ export default function Gc({ chave }: { chave: string }) {
 
     let intervalo = 1000;
     async function consultar() {
+      const inicio = Date.now();
       try {
         const r = await fetch('/api/gc', {
           headers: { Authorization: `Bearer ${chave}` }, cache: 'no-store', signal: AbortSignal.timeout(4000),
         });
         if (r.ok) {
-          aplicar(await r.json());
+          const e = await r.json();
+          aplicar(e, Date.now() - inicio);
           intervalo = 1000;
         } else {
           console.error(`GC: ${(await r.json().catch(() => null))?.erro ?? `erro ${r.status}`}`);

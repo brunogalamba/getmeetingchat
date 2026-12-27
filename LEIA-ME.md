@@ -10,10 +10,10 @@ Estado atual: captura conferida em reunião e webinar reais, como participante. 
 
 ## Rodar no computador
 
-Requer Node 24 ou mais novo.
+Requer Node 24.
 
 1. Instale: `cd web && npm install`
-2. Copie `web/.env.example` para `web/.env.local` e preencha. Gere cada chave com `openssl rand -hex 32`. As quatro precisam ser diferentes.
+2. Copie `web/.env.example` para `web/.env.local` e preencha. Gere cada chave com `openssl rand -hex 32`. As quatro precisam ser diferentes. Em produção, a `SENHA_PAINEL` precisa ter pelo menos 16 caracteres.
 3. Ligue: `npm run dev`
 4. Abra `http://localhost:3000/painel` e entre com a `SENHA_PAINEL`.
 
@@ -41,13 +41,13 @@ Para outra pessoa escolher o que vai ao ar, sem acesso às configurações:
 1. No painel, abra **Moderadores**, confira o número da reunião e clique em **Criar link do moderador**. Dá para criar antes do evento.
 2. Mande o link em conversa privada. A pessoa abre no computador ou no celular, sem senha.
 
-- O link vale só para aquele número de reunião, por 24 horas ou 7 dias. Quem tiver o link pode colocar mensagens no ar.
+- O link vale só para aquele número de reunião, por 24 horas ou 7 dias. Quem tiver o link pode corrigir o texto e colocar mensagens no ar.
 - **Cancelar acesso** corta o link em segundos.
 - O GC é um só: se duas pessoas colocarem mensagens no ar quase juntas, vale a última.
 
 ## Pausa automática
 
-Depois de 15 minutos sem captura e sem ninguém mexer na tela, o painel e o moderador mostram **Captura encerrada** e passam a consultar o servidor uma vez por minuto. Voltam sozinhos se a captura recomeçar, ou na hora com **Continuar**. Nada sai do ar por causa da pausa, e o GC não pausa.
+Depois de 15 minutos sem captura, sem mudança na fila e sem ninguém usar a tela (clique, toque, rolagem ou tecla), o painel e o moderador mostram **Captura encerrada** e passam a consultar o servidor uma vez por minuto. Voltam sozinhos se a captura recomeçar, ou na hora com **Continuar**. Nada sai do ar por causa da pausa, e o GC não pausa. Se houver mensagem no ar, o botão **Tirar do ar** continua na tela de pausa. Cores ou modelo de GC ainda não salvos se perdem.
 
 ## Aparência do GC
 
@@ -62,7 +62,7 @@ Valem nos dois painéis, com o cursor fora dos campos de texto: setas para cima 
 
 ## Dados e segurança
 
-- Mensagens e nomes ficam no servidor por até 24 horas após a última atividade, ou até você apagar. Para guardar o histórico, use **Baixar JSON** logo após o evento.
+- Mensagens e nomes ficam no servidor por até 24 horas após a última atividade, ou até você apagar. Apagar a reunião também tira do ar a mensagem dela. Mensagens que a extensão não conseguiu entregar ficam no Chrome por até 24 horas. Para guardar o histórico, use **Baixar JSON** logo após o evento.
 - Não divulgue o link do GC. Se ele vazar, troque `CHAVE_GC`, reinicie o app (ou publique de novo) e copie o link novo para o vMix.
 - Trocar `CHAVE_CAPTURA` exige atualizar a chave na extensão. Trocar `SENHA_PAINEL` encerra as sessões abertas do painel. Trocar `SEGREDO_SESSAO` encerra as sessões e invalida todos os links de moderador.
 - Este repositório é público. Nunca publique `.env.local`, JSON de reuniões nem capturas de tela com nomes reais. Depois de clonar, ative a trava de commit: `git config core.hooksPath .githooks`
@@ -83,7 +83,7 @@ npm test
 
 Usam um Zoom falso, dados fictícios e portas próprias (3101 a 3103).
 
-Para repetir contra um Redis de teste, crie `web/.env.redis-teste` com `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` de um banco **separado do de produção** e rode `REDIS=1 npm test`. Cada execução usa um prefixo próprio nas chaves, e tudo expira em até 24 horas.
+Para repetir contra um Redis de teste, crie `web/.env.redis-teste` com `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` de um banco **separado do de produção** e rode `REDIS=1 npm test`. Cada execução usa um prefixo próprio nas chaves, e tudo expira sozinho: as mensagens em até 24 horas, a aparência do GC em até 90 dias.
 
 ## Consumo do Redis
 

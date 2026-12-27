@@ -104,18 +104,17 @@ export async function mensagens(db: Armazenamento, sessao: string): Promise<Mens
     .sort((a, b) => a.chegouEm - b.chegouEm);
 }
 
-async function obterMensagem(db: Armazenamento, sessao: string, id: string): Promise<Mensagem> {
-  const m = ler<Mensagem>(await db.hget(kMsgs(sessao), id));
-  if (!m) throw new ErroHttp(404, 'Mensagem não encontrada.');
-  return m;
-}
-
 /** Muda só os campos pedidos. Se outro aparelho gravou no meio, relê e tenta de novo, sem apagar a mudança dele. */
-async function mudarCampos(db: Armazenamento, sessao: string, id: string, campos: Partial<Mensagem>) {
+async function mudarCampos(
+  db: Armazenamento, sessao: string, id: string, campos: Partial<Mensagem>, conferir?: (atual: Mensagem) => void,
+): Promise<Mensagem> {
   for (let i = 0; i < 5; i++) {
     const antes = await db.hget(kMsgs(sessao), id);
     if (!antes) throw new ErroHttp(404, 'Mensagem não encontrada.');
-    if (await db.hTrocar(kMsgs(sessao), id, antes, JSON.stringify({ ...JSON.parse(antes), ...campos }))) return;
+    const atual = JSON.parse(antes) as Mensagem;
+    conferir?.(atual);
+    const depois = { ...atual, ...campos };
+    if (await db.hTrocar(kMsgs(sessao), id, antes, JSON.stringify(depois))) return depois;
   }
   throw new ErroHttp(409, 'A mensagem está sendo alterada em outro lugar. Tente de novo.');
 }
@@ -131,21 +130,42 @@ export async function alterar(db: Armazenamento, sessao: string, id: string, a: 
   await marcarMudanca(db, sessao, agora);
 }
 
-export async function exibir(db: Armazenamento, sessao: string, id: string, confirmado: boolean, agora = Date.now()) {
-  const m = await obterMensagem(db, sessao, id);
-  // Outra pessoa pode ter descartado enquanto a tela ainda mostrava a mensagem.
-  if (m.situacao === 'descartada') throw new ErroHttp(409, 'Esta mensagem foi descartada. Recupere antes de exibir.');
-  if (m.destinoIncerto && !confirmado) {
-    throw new ErroHttp(409, 'O destino desta mensagem não foi identificado. Confirme antes de exibir.');
-  }
+/** `visto` é o que a pessoa lia ao clicar: se alguém corrigiu no meio, nada vai ao ar sem ela conferir. */
+export async function exibir(
+  db: Armazenamento, sessao: string, id: string, confirmado: boolean, agora = Date.now(), visto?: { nome: string; texto: string },
+): Promise<string> {
+  // Conferir e marcar numa troca só: um descarte ou correção no meio faz reler e conferir de novo.
+  let anterior: Partial<Mensagem> = {};
+  const m = await mudarCampos(db, sessao, id, { situacao: 'exibida', exibidaEm: agora }, (atual) => {
+    anterior = { situacao: atual.situacao, exibidaEm: atual.exibidaEm };
+    if (atual.situacao === 'descartada') throw new ErroHttp(409, 'Esta mensagem foi descartada. Recupere antes de exibir.');
+    if (visto && (visto.nome !== atual.nome || visto.texto !== atual.texto)) {
+      throw new ErroHttp(409, 'A mensagem foi corrigida agora há pouco. Confira e tente de novo.');
+    }
+    if (atual.destinoIncerto && !confirmado) {
+      throw new ErroHttp(409, 'O destino desta mensagem não foi identificado. Confirme antes de exibir.');
+    }
+  });
   const noAr: NoAr = {
     exibicao: crypto.randomUUID(), reuniao: sessao, mensagem: id, nome: m.nome, texto: m.texto,
     desde: agora,
   };
-  await db.set(ESTADO, JSON.stringify(noAr), DIA);
+  const gravado = JSON.stringify(noAr);
+  try {
+    await db.set(ESTADO, gravado, DIA);
+  } catch (e) {
+    await mudarCampos(db, sessao, id, anterior).catch(() => {});
+    throw e;
+  }
+  // Descartada ou apagada entre a marcação e a gravação: não fica no ar.
+  const depois = ler<Mensagem>(await db.hget(kMsgs(sessao), id));
+  if (!depois || depois.situacao === 'descartada') {
+    await db.delSe(ESTADO, gravado);
+    throw new ErroHttp(409, 'Esta mensagem acabou de ser descartada ou apagada.');
+  }
   await db.expirar([CONFIG], VALE_CONFIG);
-  await mudarCampos(db, sessao, id, { situacao: 'exibida', exibidaEm: agora });
   await marcarMudanca(db, sessao, agora);
+  return noAr.exibicao;
 }
 
 export async function tirar(db: Armazenamento) {
@@ -156,7 +176,7 @@ export async function configurar(db: Armazenamento, nova: Config, agora = Date.n
   const [e, c] = await db.mget(ESTADO, CONFIG);
   const atual = lerConfig(c);
   // O que já saiu sozinho é apagado antes, senão um tempo maior o traria de volta ao ar sem clique.
-  if (e && !resolver(ler<NoAr>(e), atual, agora).visivel) await db.del(ESTADO);
+  if (e && !resolver(ler<NoAr>(e), atual, agora).visivel) await db.delSe(ESTADO, e);
   const mudouEm = nova.segundos === atual.segundos ? atual.mudouEm : agora;
   await db.set(CONFIG, JSON.stringify({ ...nova, mudouEm }), VALE_CONFIG);
 }
@@ -181,7 +201,8 @@ export async function estadoGc(db: Armazenamento, agora = Date.now()): Promise<E
 export async function registrarSinal(db: Armazenamento, s: Omit<Sinal, 'em'>, agora = Date.now()) {
   await db.set(ZOOM, JSON.stringify({ ...s, em: agora }), DIA);
   // Reunião aberta com chat parado continua sendo a mesma sessão.
-  if (s.numero && s.estado !== 'sem-reuniao') await db.expirar([kAtual(s.numero)], SEIS_HORAS);
+  const abertas = [...(s.numero && s.estado !== 'sem-reuniao' ? [s.numero] : []), ...(s.outras ?? [])];
+  if (abertas.length) await db.expirar(abertas.map(kAtual), SEIS_HORAS);
 }
 
 export async function reunioes(db: Armazenamento, agora = Date.now()): Promise<Reuniao[]> {
@@ -216,6 +237,9 @@ export async function apagar(db: Armazenamento, sessao: string) {
     if (atual === sessao) await db.del(kAtual(dados.numero));
   }
   await db.del(kMsgs(sessao), kVersao(sessao));
+  // A cópia que está no ar também tem nome e texto. Depois das mensagens, para uma exibição a caminho notar.
+  const [e] = await db.mget(ESTADO);
+  if (e && ler<NoAr>(e)!.reuniao === sessao) await db.delSe(ESTADO, e);
   await db.hdel(REUNIOES, sessao, cAtividade(sessao), cMensagem(sessao));
 }
 
@@ -302,7 +326,9 @@ export async function painelModerador(
   const resposta: RespostaModerador = {
     agora, numero: c.numero, reuniao, versao,
     estado: { ...publico, ...(deOutra ? { nome: '', texto: '' } : {}), deOutra },
-    sinal: sinal?.numero === c.numero ? sinal : null,
+    // Sem `outras`: o número das reuniões alheias não é da conta dele.
+    sinal: sinal && (sinal.numero === c.numero || sinal.outras?.includes(c.numero))
+      ? { estado: sinal.numero === c.numero ? sinal.estado : 'capturando', numero: c.numero, pendentes: sinal.pendentes, em: sinal.em } : null,
   };
   if (reuniao && (reuniao !== conhecida || versao !== p.versao)) resposta.mensagens = await mensagens(db, reuniao);
   return resposta;
@@ -330,7 +356,10 @@ export async function tirarModerador(db: Armazenamento, c: Credencial, exibicao:
 export async function contarTentativa(db: Armazenamento, ip: string): Promise<boolean> {
   const chave = `gc:tentativas:${ip}`;
   await db.setNx(chave, '0', 15 * 60);
-  return (await db.incr(chave)) <= 10;
+  const n = await db.incr(chave);
+  // Se a chave venceu entre os dois comandos, o INCR a recria sem validade e bloquearia para sempre.
+  if (n === 1) await db.expirar([chave], 15 * 60);
+  return n <= 10;
 }
 export async function zerarTentativas(db: Armazenamento, ip: string) {
   await db.del(`gc:tentativas:${ip}`);
