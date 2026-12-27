@@ -60,6 +60,7 @@ html, body { height: 100%; }
 .retorno button { color: var(--texto); }
 
 /* Lateral */
+.painel .credito { padding: 10px 16px; border-bottom: 1px solid var(--linha); }
 .lado { grid-area: lado; background: var(--bloco); border-left: 1px solid var(--linha); overflow-y: auto; min-height: 0; min-width: 0; }
 .monitor {
   position: relative; display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: baseline;
@@ -166,6 +167,8 @@ html, body { height: 100%; }
   .sinais { gap: 12px; font-size: 13px; }
   .atalhos { display: none; }
   .monitor .quadro { display: none; }
+  /* À esquerda, longe do botão Tirar do ar. */
+  .painel .credito { padding: 2px 12px; font-size: 12px; text-align: left; border: 0; background: var(--bloco); }
 
   /* "No ar" vira uma faixa de altura fixa: nada se mexe quando a mensagem muda. */
   .monitor { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 20px 20px; align-content: center; align-items: center; gap: 0 10px; min-height: 60px; padding: 6px 8px 6px 12px; background: var(--bloco); }
@@ -181,6 +184,7 @@ html, body { height: 100%; }
   .painel.operador { display: flex; flex-direction: column; height: auto; min-height: 100dvh; }
   .operador .lado { display: contents; }
   .operador .monitor { order: 1; position: sticky; top: 0; z-index: 3; }
+  .operador .credito { order: 1; }
   .operador .alertas { order: 2; background: var(--bloco); }
   .operador .fila { order: 3; }
   .operador details { order: 4; background: var(--bloco); }

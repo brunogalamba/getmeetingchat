@@ -26,7 +26,8 @@ export default defineConfig({
     command: `npx next dev -p ${PORTA}`,
     cwd: '../web',
     url: `http://localhost:${PORTA}/entrar`,
-    env: { ...CHAVES, PASTA_BUILD: `.next-teste-${PARTE}`, ...redis },
+    // Sem o IP do .env.local: ele muda com a rede e deixaria os links do teste sem resposta.
+    env: { ...CHAVES, IP_REDE_LOCAL: '', PASTA_BUILD: `.next-teste-${PARTE}`, ...redis },
     timeout: 60_000,
   },
 });

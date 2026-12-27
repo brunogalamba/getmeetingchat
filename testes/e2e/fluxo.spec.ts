@@ -788,3 +788,48 @@ test('painel cabe em 375 px; título, apagar e janela da extensão', async () =>
   await painel.getByRole('button', { name: 'Apagar de vez' }).click();
   await expect(painel.locator('.reuniao select').locator('option').filter({ hasText: '999999999' })).toHaveCount(0, { timeout: 5000 });
 });
+
+test('crédito do autor nas telas, abaixo de Tirar do ar, e nunca no GC', async () => {
+  const captura = { Authorization: `Bearer ${CHAVES.CHAVE_CAPTURA}` };
+  await painel.request.post(`${BASE}/api/mensagens`, { headers: captura, data: { mensagens: [
+    { chave: 'c1', numero: '252525252', nome: 'Ana', texto: 'Mensagem de exemplo', origem: 'chat', destinoIncerto: false },
+  ] } });
+  const { chave } = await (await painel.request.post(`${BASE}/api/acessos`, {
+    data: { numero: '252525252', nome: '', horas: 24 }, headers: { Origin: BASE },
+  })).json();
+  await escolher('252525252');
+  await cartao(painel, 'Mensagem de exemplo').getByRole('button', { name: 'Colocar no ar' }).click();
+  const mod = await ctx.newPage();
+  await mod.goto(`${BASE}/moderador#${chave}`);
+  await expect(mod.getByLabel('Monitor do GC')).toContainText('Mensagem de exemplo');
+  const credito = (p: Page) => p.getByRole('link', { name: '@brunogalamba' });
+  for (const [nome, p] of [['operador', painel], ['moderador', mod]] as const) {
+    for (const [largura, altura] of [[1280, 800], [375, 667]]) {
+      await p.setViewportSize({ width: largura, height: altura });
+      await expect(credito(p)).toBeVisible();
+      await expect(credito(p)).toHaveAttribute('href', 'https://galamba.dev');
+      const c = (await credito(p).boundingBox())!;
+      const t = (await p.getByRole('button', { name: 'Tirar do ar' }).boundingBox())!;
+      expect(c.y, `${nome} ${largura}`).toBeGreaterThanOrEqual(t.y + t.height);
+      expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(largura);
+      await p.screenshot({ path: `.tmp/credito-${nome}-${largura}.png` });
+    }
+    await p.setViewportSize({ width: 1280, height: 800 });
+  }
+  const entrar = await ctx.newPage();
+  await entrar.goto(`${BASE}/entrar`);
+  await expect(credito(entrar)).toBeVisible();
+  await entrar.screenshot({ path: '.tmp/credito-entrar.png' });
+  const popup = await ctx.newPage();
+  await popup.setViewportSize({ width: 352, height: 480 });
+  await popup.goto(`chrome-extension://${new URL(sw.url()).host}/popup.html`);
+  await expect(credito(popup)).toBeVisible();
+  await expect(credito(popup)).toHaveAttribute('href', 'https://galamba.dev');
+  await popup.screenshot({ path: '.tmp/credito-popup.png' });
+
+  const gc = await ctx.newPage();
+  await gc.goto(linkGc());
+  await expect(gc.locator('.gc.dentro')).toBeVisible();
+  await expect(gc.getByText('brunogalamba')).toHaveCount(0);
+  await painel.getByRole('button', { name: 'Tirar do ar' }).click();
+});

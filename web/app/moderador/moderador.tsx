@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Mensagem, RespostaModerador } from '../../lib/tipos.ts';
 import { Alertas, Atalhos, Aviso, ErroApi, INTERVALO_PAUSA, Monitor, Pausa, pedir, Sinais, useAcoes, usePausa, type Previa, type Sinal } from '../painel/partes.tsx';
+import Credito from '../credito.tsx';
 import Decisao from './decisao.tsx';
 
 function situacaoZoom(d: RespostaModerador): Sinal {
@@ -118,6 +119,7 @@ export default function Moderador() {
       <aside className="lado">
         <Monitor estado={dados.estado} previa={previa} oculto={dados.estado.deOutra} tirando={tirando}
           tirar={tirarDoAr} />
+        <Credito />
         <Alertas zoom={zoom} offline={offline} />
         <Atalhos />
       </aside>

@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Mensagem, RespostaPainel, Reuniao } from '../../lib/tipos.ts';
+import Credito from '../credito.tsx';
 import Aparencia from './aparencia.tsx';
 import Lista from './lista.tsx';
 import Moderadores from './moderadores.tsx';
@@ -192,6 +193,7 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
         <Monitor estado={dados.estado} previa={previa} tirando={tirando}
           de={dados.estado.reuniao !== escolhida && origemNoAr ? nomeReuniao(origemNoAr) : undefined}
           tirar={tirarDoAr} />
+        <Credito />
         <Alertas zoom={zoom} offline={offline}>
           {expirou && <p>Sua sessão encerrou. <a href="/entrar">Entrar de novo</a></p>}
           {outra && (
