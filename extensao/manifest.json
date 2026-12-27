@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GetMeetingChat",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Envia o chat da reunião aberta no navegador para o seu painel de aprovação.",
   "minimum_chrome_version": "126",
   "permissions": ["storage"],
