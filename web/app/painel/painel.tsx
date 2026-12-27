@@ -4,7 +4,7 @@ import type { Mensagem, RespostaPainel, Reuniao } from '../../lib/tipos.ts';
 import Aparencia from './aparencia.tsx';
 import Lista from './lista.tsx';
 import Moderadores from './moderadores.tsx';
-import { Alertas, Atalhos, Aviso, dataHora, ErroApi, Monitor, pedir, Sinais, useAcoes, type Previa, type Sinal } from './partes.tsx';
+import { Alertas, Atalhos, Aviso, dataHora, ErroApi, INTERVALO_PAUSA, Monitor, Pausa, pedir, Sinais, useAcoes, usePausa, type Previa, type Sinal } from './partes.tsx';
 
 const nomeReuniao = (r: Reuniao) =>
   r.titulo || (r.numero === 'sem-numero' ? 'Reunião sem número' : `Reunião ${r.numero}`);
@@ -39,6 +39,8 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
   const acordar = useRef<() => void>(() => {});
   const tituloAntes = useRef('');
   const { agir, tirar, falhou, ocupado, tirando, erro, limparErro, rascunhos } = useAcoes(acordar, () => setExpirou(true));
+
+  const { pausado, emPausa, avaliar, continuar } = usePausa(acordar);
 
   const escolher = useCallback((id: string | null) => {
     // O que chegou até agora na reunião que estou deixando já foi visto.
@@ -81,7 +83,7 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
       emCurso = true;
       const id = atual.current;
       // Sem reunião escolhida, procura a cada consulta para a primeira mensagem aparecer logo.
-      const pedirLista = !id || Date.now() >= proximaLista.current;
+      const pedirLista = !emPausa.current && (!id || Date.now() >= proximaLista.current);
       try {
         const q = new URLSearchParams({ versao: String(versao.current) });
         if (id) q.set('reuniao', id);
@@ -98,6 +100,7 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
           proximaLista.current = Date.now() + 10_000;
           receberLista(r.reunioes ?? []);
         }
+        if (avaliar(r.sinal, r.agora)) repetir = true; // voltou: busca a lista já
         setOffline(false);
         setExpirou(false);
         intervalo = 1500;
@@ -109,7 +112,7 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
       } finally {
         emCurso = false;
       }
-      const espera = repetir ? 0 : document.hidden ? 10_000 : intervalo;
+      const espera = repetir ? 0 : emPausa.current ? INTERVALO_PAUSA : document.hidden ? 10_000 : intervalo;
       repetir = false;
       relogio = setTimeout(consultar, espera);
     }
@@ -145,6 +148,8 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
       </main>
     );
   }
+
+  if (pausado) return <Pausa noAr={dados.estado.visivel} continuar={continuar} />;
 
   const zoom = situacaoZoom(dados);
   const reuniao = lista.find((r) => r.id === escolhida) ?? null;

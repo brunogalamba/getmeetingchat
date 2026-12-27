@@ -45,6 +45,10 @@ Para outra pessoa escolher o que vai ao ar, sem acesso às configurações:
 - **Cancelar acesso** corta o link em segundos.
 - O GC é um só: se duas pessoas colocarem mensagens no ar quase juntas, vale a última.
 
+## Pausa automática
+
+Depois de 15 minutos sem captura e sem ninguém mexer na tela, o painel e o moderador mostram **Captura encerrada** e passam a consultar o servidor uma vez por minuto. Voltam sozinhos se a captura recomeçar, ou na hora com **Continuar**. Nada sai do ar por causa da pausa, e o GC não pausa.
+
 ## Aparência do GC
 
 Em **Aparência e tempo do GC**, no painel, escolha um dos seis modelos (Clássico, Barra lateral, Faixa inteira, Citação, Etiqueta e Central) e as cores de fundo e de fonte do nome e da mensagem. A prévia mostra o resultado antes de salvar. Ao salvar, vale na hora, inclusive para o que já está no ar.
@@ -83,4 +87,4 @@ Para repetir contra um Redis de teste, crie `web/.env.redis-teste` com `UPSTASH_
 
 ## Consumo do Redis
 
-Com um GC e um painel abertos, são cerca de 7 mil comandos por hora. O plano gratuito da Upstash tinha 500 mil por mês em dezembro de 2026, ou umas 70 horas de uso. Cada moderador conectado soma cerca de 2.400 por hora. O GC consulta o tempo todo, mesmo sem nada no ar: feche o input no vMix quando não estiver em evento.
+Com um GC e um painel abertos, são cerca de 7 mil comandos por hora. O plano gratuito da Upstash tinha 500 mil por mês em dezembro de 2026, ou umas 70 horas de uso. Cada moderador conectado soma cerca de 2.400 por hora. O GC consulta o tempo todo, mesmo sem nada no ar: ele não entra na pausa automática. Feche o input no vMix quando não estiver em evento.

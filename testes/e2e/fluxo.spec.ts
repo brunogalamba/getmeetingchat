@@ -556,6 +556,73 @@ test('GC: seis modelos no ar, com cores próprias, texto longo e sem nome', asyn
   await painel.getByRole('button', { name: 'Tirar do ar' }).click();
 });
 
+test('pausa: sem captura e sem uso por 15 minutos, quase para de consultar e volta sozinha', async () => {
+  const { pagina, quadro } = await abrirZoom(ctx, '181818181');
+  await falar(quadro, { id: 'p1', nome: 'Ana', destino: 'Todos', html: 'antes da pausa' });
+  await escolher('181818181');
+  await expect(cartao(painel, 'antes da pausa')).toBeVisible();
+  const novo = await (await painel.request.post(`${BASE}/api/acessos`, {
+    data: { numero: '181818181', nome: 'Bia', horas: 24 }, headers: { Origin: BASE },
+  })).json();
+
+  // Um contexto por tela: o relógio falso, que faz os 15 minutos passarem na hora, vale para o contexto inteiro.
+  const nav = await chromium.launch({ channel: 'chromium' });
+  try {
+    const op = await abrirPainel(await nav.newContext());
+    const mod = await (await nav.newContext()).newPage();
+    const pedidos = { op: 0, mod: 0 };
+    op.on('request', (r) => { if (r.url().includes('/api/')) pedidos.op++; });
+    mod.on('request', (r) => { if (r.url().includes('/api/')) pedidos.mod++; });
+    for (const p of [op, mod]) await p.clock.install();
+    await op.goto(`${BASE}/painel`);
+    await mod.goto(`${BASE}/moderador#${novo.chave}`);
+    const titulo = (p: Page) => p.getByRole('heading', { name: 'Captura encerrada' });
+    await expect(cartao(op, 'antes da pausa')).toBeVisible();
+    await expect(mod.locator('article[data-mensagem]')).toContainText('antes da pausa');
+
+    // Com a captura viva, tela parada não pausa.
+    for (const p of [op, mod]) await p.clock.fastForward('20:00');
+    await op.waitForTimeout(2500);
+    for (const p of [op, mod]) await expect(titulo(p)).toHaveCount(0);
+
+    await pagina.close();
+    for (const p of [op, mod]) await expect(p.locator('.sinais')).toContainText('Sem Zoom', { timeout: 45_000 });
+    for (const p of [op, mod]) await p.clock.fastForward('14:00');
+    await op.waitForTimeout(2000);
+    for (const p of [op, mod]) await expect(titulo(p)).toHaveCount(0);
+    await op.locator('.topo h1').click(); // alguém mexeu: a contagem recomeça só nesta tela
+    for (const p of [op, mod]) await p.clock.fastForward('02:00');
+    await expect(titulo(mod)).toBeVisible();
+    await op.waitForTimeout(2000);
+    await expect(titulo(op)).toHaveCount(0);
+    await op.clock.fastForward('14:00');
+    await expect(titulo(op)).toBeVisible();
+    await mod.screenshot({ path: '.tmp/pausa.png' });
+
+    // Em pausa: nada por vários segundos; uma consulta por minuto.
+    await op.waitForTimeout(500);
+    const antes = { ...pedidos };
+    await op.waitForTimeout(4000);
+    expect(pedidos).toEqual(antes);
+    for (const p of [op, mod]) await p.clock.fastForward('01:00');
+    await op.waitForTimeout(1500);
+    expect(pedidos).toEqual({ op: antes.op + 1, mod: antes.mod + 1 });
+
+    await op.getByRole('button', { name: 'Continuar' }).click();
+    await expect(cartao(op, 'antes da pausa')).toBeVisible();
+
+    // A captura volta e o moderador retoma sem tocar em nada.
+    const z = await abrirZoom(ctx, '181818181');
+    await falar(z.quadro, { id: 'p2', nome: 'Rui', destino: 'Todos', html: 'depois da pausa' });
+    await expect(cartao(painel, 'depois da pausa')).toBeVisible({ timeout: 10_000 });
+    await mod.clock.fastForward('01:00');
+    await expect(titulo(mod)).toHaveCount(0);
+    await expect(mod.getByRole('tab', { name: 'Novas' })).toHaveText('Novas 2');
+  } finally {
+    await nav.close();
+  }
+});
+
 test('trecho do console copia a estrutura sem nomes, mensagens nem número', async () => {
   const { pagina, quadro } = await abrirZoom(ctx, '123123123', '?sombra=open&pwd=senhasecreta');
   await falar(quadro, { id: 'uid-987654', nome: 'Fulano Sigiloso', destino: 'to Everyone', html: 'conteúdo reservado 4321' });

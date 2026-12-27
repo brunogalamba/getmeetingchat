@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import type { Mensagem, RespostaModerador } from '../../lib/tipos.ts';
-import { Alertas, Atalhos, Aviso, ErroApi, Monitor, pedir, Sinais, useAcoes, type Previa, type Sinal } from '../painel/partes.tsx';
+import { Alertas, Atalhos, Aviso, ErroApi, INTERVALO_PAUSA, Monitor, Pausa, pedir, Sinais, useAcoes, usePausa, type Previa, type Sinal } from '../painel/partes.tsx';
 import Decisao from './decisao.tsx';
 
 function situacaoZoom(d: RespostaModerador): Sinal {
@@ -23,6 +23,8 @@ export default function Moderador() {
   const acordar = useRef<() => void>(() => {});
   const encerrar = () => setFim('Este link foi cancelado ou venceu. Peça um novo ao operador.');
   const { agir, tirar, ocupado, tirando, erro, limparErro, rascunhos } = useAcoes(acordar, encerrar);
+
+  const { pausado, emPausa, avaliar, continuar } = usePausa(acordar);
 
   useEffect(() => {
     chave.current = location.hash.slice(1);
@@ -52,6 +54,7 @@ export default function Moderador() {
         if (r.mensagens) setFila(r.mensagens);
         reuniao = r.reuniao;
         versao = r.versao;
+        if (avaliar(r.sinal, r.agora)) repetir = true;
         setOffline(false);
         intervalo = 1500;
       } catch (e) {
@@ -65,7 +68,7 @@ export default function Moderador() {
       } finally {
         emCurso = false;
       }
-      const espera = repetir ? 0 : document.hidden ? 10_000 : intervalo;
+      const espera = repetir ? 0 : emPausa.current ? INTERVALO_PAUSA : document.hidden ? 10_000 : intervalo;
       repetir = false;
       relogio = setTimeout(consultar, espera);
     }
@@ -91,6 +94,8 @@ export default function Moderador() {
       </main>
     );
   }
+
+  if (pausado) return <Pausa noAr={dados.estado.visivel && !dados.estado.deOutra} continuar={continuar} />;
 
   const enviar = (corpo: object) => pedir('/api/moderador', 'POST', corpo, chave.current);
   const zoom = situacaoZoom(dados);

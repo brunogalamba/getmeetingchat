@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
-import type { EstadoPublico, Mensagem, Situacao } from '../../lib/tipos.ts';
+import type { EstadoPublico, Mensagem, Sinal as SinalZoom, Situacao } from '../../lib/tipos.ts';
 import Arte from '../gc/arte.tsx';
 
 const ABAS: [Situacao, string][] = [
@@ -35,6 +35,58 @@ export async function pedir(url: string, metodo = 'GET', dados?: unknown, chave?
   const j = await r.json();
   if (!r.ok) throw new ErroApi(j.erro);
   return j;
+}
+
+const PAUSA_APOS = 15 * 60_000;
+/** Em pausa, uma consulta por minuto, só para notar que a captura voltou. */
+export const INTERVALO_PAUSA = 60_000;
+
+/** Painel esquecido aberto: sem captura e sem ninguém mexer por 15 minutos, quase para de consultar. */
+export function usePausa(acordar: RefObject<() => void>) {
+  const [pausado, setPausado] = useState(false);
+  const emPausa = useRef(false);
+  const ultimoUso = useRef(0);
+  const mudar = (v: boolean) => {
+    emPausa.current = v;
+    setPausado(v);
+  };
+
+  useEffect(() => {
+    ultimoUso.current = Date.now();
+    const usou = () => { if (!emPausa.current) ultimoUso.current = Date.now(); };
+    const eventos = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+    for (const e of eventos) document.addEventListener(e, usou, { passive: true, capture: true });
+    return () => { for (const e of eventos) document.removeEventListener(e, usou, { capture: true }); };
+  }, []);
+
+  /** Chamada a cada resposta. Diz se a tela acabou de sair da pausa. */
+  function avaliar(sinal: SinalZoom | null, agora: number): boolean {
+    if (sinal && agora - sinal.em <= 30_000 && sinal.estado !== 'sem-reuniao') {
+      ultimoUso.current = Date.now();
+      const voltou = emPausa.current;
+      if (voltou) mudar(false);
+      return voltou;
+    }
+    if (!emPausa.current && Date.now() - ultimoUso.current >= PAUSA_APOS) mudar(true);
+    return false;
+  }
+  function continuar() {
+    ultimoUso.current = Date.now();
+    mudar(false);
+    acordar.current();
+  }
+  return { pausado, emPausa, avaliar, continuar };
+}
+
+export function Pausa({ noAr, continuar }: { noAr: boolean; continuar: () => void }) {
+  return (
+    <main className="espera pausa">
+      <h1>Captura encerrada</h1>
+      <p role="status">O Zoom parou de enviar mensagens e ninguém usou esta tela por 15 minutos. Ela volta sozinha, em até 1 minuto, se a captura recomeçar.</p>
+      {noAr && <p className="alerta-texto">Ainda há uma mensagem no ar. A pausa não tira nada do ar.</p>}
+      <button className="principal" onClick={continuar}>Continuar</button>
+    </main>
+  );
 }
 
 /** Trava, erros e pausa contra clique duplo, iguais para o operador e o moderador. */
