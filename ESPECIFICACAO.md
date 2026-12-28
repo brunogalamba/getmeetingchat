@@ -2,7 +2,7 @@
 
 Chat do Zoom com aprovação, exibido como GC no vMix. Hospedado na Vercel.
 
-Instruções para o Claude Code criar este projeto. Responda e escreva a interface em português do Brasil.
+Especificação do projeto. A interface é em português do Brasil.
 
 ## 1. Objetivo
 

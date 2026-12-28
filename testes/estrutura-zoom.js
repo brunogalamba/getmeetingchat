@@ -58,5 +58,5 @@
   visitar(document, `página ${endereco(location)}`);
   const saida = linhas.join('\n');
   copy(saida);
-  console.log(`Copiado: ${linhas.length} linhas. Cole no Claude Code.`);
+  console.log(`Copiado: ${linhas.length} linhas.`);
 })();
