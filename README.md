@@ -19,7 +19,7 @@ Zoom no Chrome -> extensão -> app Next.js -> /painel (aprovação) e /gc (vMix)
 
 ## Estado atual
 
-A captura foi conferida em reunião e webinar reais, como participante. O caminho completo, do chat ao GC, foi testado com o app publicado na Vercel, inclusive com o moderador no celular. Ainda falta o teste no vMix.
+A captura foi conferida em reunião e webinar reais, como participante. O caminho completo, do chat ao GC, foi testado com o app publicado na Vercel, inclusive com o moderador no celular e o GC no vMix.
 
 O GetMeetingChat lê a página do Zoom no navegador e não usa a API oficial: uma mudança no site do Zoom pode exigir ajuste. É um projeto independente, sem vínculo com o Zoom ou o vMix. Avise os participantes de que as mensagens do chat podem ir ao ar.
 
