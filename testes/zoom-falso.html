@@ -10,6 +10,19 @@
   if (!modo.has('fechado')) {
     raiz.innerHTML = '<div class="chat-container"><button id="aba" class="zoomkit-conversation-controls__item--recipient" aria-pressed="false">Privada</button><div class="chat-container__chat-list"><div class="chat-item__chat-info"><div data-testid="virtuoso-scroller" style="height:200px;overflow-y:auto"><div data-testid="virtuoso-item-list" id="lista"></div></div></div></div></div>';
   }
+  // ?memoria: guarda as mensagens numa loja presa aos elementos, como o Zoom real. ?memoria=webinar agrupa por pessoa.
+  if (modo.has('memoria')) {
+    const estado = { meeting: { meetingJoinStatus: 'joined', isMeetingEnded: false }, chat: { meetingChat: [] }, newChat: { meetingChat: [] }, QAMeeting: { questionList: [] } };
+    base['__reactContainer$teste'] = { child: { memoizedProps: {}, child: { memoizedProps: { store: { getState: () => estado, subscribe() {} } } } } };
+    window.estado = estado;
+    window.lembrar = ({ id, nome, receiverId = 0, receiver = 'Todos', texto, privado = false, t = Date.now() }) => {
+      const comum = { sender: nome, chatSender: { displayName: nome }, receiver, receiverId, isShowPrivately: privado };
+      if (modo.get('memoria') !== 'webinar') return estado.newChat.meetingChat.push({ ...comum, msgId: id, t, content: { text: texto, msgId: id, t } });
+      const ultima = estado.chat.meetingChat.at(-1);
+      if (ultima?.sender === nome && ultima.receiverId === receiverId) ultima.chatMsgs.push({ text: texto, msgId: id });
+      else estado.chat.meetingChat.push({ ...comum, chatMsgs: [{ text: texto, msgId: id }] });
+    };
+  }
   let n = 0;
   // Sem nome = continuação da mensagem anterior, como o Zoom agrupa.
   // Desenha o cabeçalho depois do texto, como numa renderização lenta.

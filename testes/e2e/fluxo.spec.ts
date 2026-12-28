@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { chromium, expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { chromium, expect, test, type BrowserContext, type Frame, type Page, type Worker } from '@playwright/test';
 import { abrirChrome, abrirPainel, abrirZoom, apontar, BASE, cartao, CHAVES, falar, linkGc, quadroDe } from '../apoio.ts';
 
 let ctx: BrowserContext;
@@ -832,4 +832,61 @@ test('crédito do autor nas telas, abaixo de Tirar do ar, e nunca no GC', async 
   await expect(gc.locator('.gc.dentro')).toBeVisible();
   await expect(gc.getByText('brunogalamba')).toHaveCount(0);
   await painel.getByRole('button', { name: 'Tirar do ar' }).click();
+});
+
+test('chat fechado: reunião e webinar capturados pela memória da página, sem privadas nem repetidas', async () => {
+  const enviados: string[] = [];
+  const ouvir = (r: { url(): string; method(): string; postData(): string | null }) => { if (r.url().endsWith('/api/mensagens') && r.method() === 'POST') enviados.push(r.postData() ?? ''); };
+  ctx.on('request', ouvir);
+  const lembrar = (q: Frame, m: object) => q.evaluate((x) => (window as any).lembrar(x), m);
+
+  for (const [numero, tipo] of [['262626261', 'reuniao'], ['262626262', 'webinar']]) {
+    const { pagina, quadro } = await abrirZoom(ctx, numero, `?fechado&memoria=${tipo}`);
+    await quadro.evaluate(() => (window as any).estado.newChat.meetingChat.push({ cat: -4, msgId: 'msgId-placeholder', text: 'AVISO do Zoom' }));
+    await lembrar(quadro, { id: 'A1', nome: 'Ana', texto: 'fechado um' });
+    await lembrar(quadro, { id: 'A2', nome: 'Ana', texto: 'fechado dois' });
+    await lembrar(quadro, { id: 'P1', nome: 'Ana', texto: 'SEGREDO um', receiver: 'Eu', receiverId: 16778240 }); // isShowPrivately veio false numa privada real
+    await lembrar(quadro, { id: 'P2', nome: 'Ana', texto: 'SEGREDO dois', receiver: 'Todos', receiverId: 16778241 }); // pessoa com o nome "Todos"
+    await lembrar(quadro, { id: 'P3', nome: 'Ana', texto: 'SEGREDO três', privado: true });
+    await lembrar(quadro, { id: 'E1', nome: 'Eva', texto: 'outro idioma', receiver: 'Jeder' });
+    await quadro.evaluate(() => (window as any).estado.QAMeeting.questionList.push({ id: 'Q1', name: 'Rui', anony: false, text: 'pergunta fechada' }, { id: 'Q2', name: 'NOMEOCULTO', anony: true, text: 'pergunta anônima' }));
+    await escolher(numero);
+    await expect(cartao(painel, 'fechado um').locator('.nome')).toHaveText('Ana');
+    await expect(cartao(painel, 'fechado dois')).toBeVisible();
+    await expect(cartao(painel, 'outro idioma')).toContainText('privada'); // destino desconhecido pede confirmação
+    await expect(cartao(painel, 'pergunta fechada').locator('.nome')).toHaveText('Rui');
+    await expect(cartao(painel, 'pergunta anônima').locator('.nome')).toHaveText('Anônimo');
+    await expect(painel.locator('li[data-mensagem]')).toHaveCount(5);
+    await expect(painel.getByText('Capturando').or(painel.locator('.sinais span:not(.ruim)').filter({ hasText: 'Zoom' })).first()).toBeVisible();
+    // Recarregar a página do Zoom relê tudo e não repete nada.
+    await pagina.reload();
+    const q2 = await quadroDe(pagina);
+    for (const [id, texto] of [['A1', 'fechado um'], ['A2', 'fechado dois'], ['A3', 'depois de recarregar']]) await lembrar(q2, { id, nome: 'Ana', texto });
+    await expect(cartao(painel, 'depois de recarregar')).toBeVisible();
+    await expect(painel.locator('li[data-mensagem]')).toHaveCount(6);
+    await pagina.close();
+  }
+  expect(enviados.join('')).toContain('fechado um');
+  expect(enviados.join('')).not.toMatch(/SEGREDO|NOMEOCULTO|AVISO/);
+  ctx.off('request', ouvir);
+});
+
+test('chat aberto com memória: não repete, a tela cobre o que faltar e assume se a memória sumir', async () => {
+  const { quadro } = await abrirZoom(ctx, '272727272', '?memoria');
+  const nos2 = async (id: string, texto: string) => {
+    await quadro.evaluate((x) => (window as any).lembrar(x), { id, nome: 'Bia', texto });
+    await falar(quadro, { id, nome: 'Bia', destino: 'Todos', html: texto });
+  };
+  await nos2('B1', 'nos dois lugares');
+  await quadro.evaluate((x) => (window as any).lembrar(x), { id: 'P9', nome: 'Bia', texto: 'SEGREDO', receiver: 'Eu', receiverId: 16778240 });
+  await falar(quadro, { id: 'P9', nome: 'Bia', destino: 'Todos', html: 'SEGREDO' }); // rótulo enganoso: vale a memória
+  await falar(quadro, { id: 'B2', nome: 'Bia', destino: 'Todos', html: 'só na tela' });
+  await escolher('272727272');
+  await expect(cartao(painel, 'nos dois lugares')).toHaveCount(1);
+  await expect(cartao(painel, 'só na tela')).toBeVisible({ timeout: 10_000 });
+  await quadro.evaluate(() => { const e = (window as any).estado; delete e.newChat; delete e.chat; }); // o Zoom mudou
+  await falar(quadro, { id: 'B3', nome: 'Bia', destino: 'Todos', html: 'sem memória' });
+  await expect(cartao(painel, 'sem memória')).toBeVisible();
+  await expect(painel.locator('li[data-mensagem]')).toHaveCount(3);
+  await expect(painel.getByText('SEGREDO')).toHaveCount(0);
 });

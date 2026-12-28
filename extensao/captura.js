@@ -29,6 +29,7 @@
 
   const CICLO = 300;
   const ESTAVEL = 500;
+  const ESPERA_MEMORIA = 3000; // com a memória respondendo, a tela só cobre o que ela não trouxe depois disso
   const ESTAVEL_SEM_CABECALHO = 1500; // nome ou destino podem ser desenhados depois do texto
   const MAX_NOME = 100;
   const MAX_TEXTO = 2000;
@@ -44,19 +45,27 @@
   let privadas = new Set();
   let textosVistos = new Set(); // hash do texto de tudo que já foi tratado com cabeçalho conhecido
   let enviando = false;
+  let memoria = { viva: false }; // última resposta de memoria.js
+  let pedirTudo = true;
+  let conhecidas = new Set(); // ids que a memória já trouxe, públicas e privadas
+  let perguntasConhecidas = new Set(); // hash do texto das perguntas que a memória já trouxe
+  let daMemoria = new Map(); // chave -> mensagem ainda não entregue ao fundo
 
   function ciclo() {
     // Extensão recarregada: este script ficou órfão.
     if (!globalThis.chrome?.runtime?.id) return clearInterval(relogio);
     atualizarNumero();
+    lerMemoria();
+    if (daMemoria.size) enviar([...daMemoria.values()]);
     const listas = acharListas();
     const perguntas = raiz ? [...raiz.querySelectorAll(SEL.pergunta)] : [];
     if (listas.length || perguntas.length) {
       const prontas = [...lerChat(listas), ...lerPerguntas(perguntas)];
       if (prontas.length) enviar(prontas);
-      for (const l of listas) rolarAteOFim(l);
+      if (!memoria.viva) for (const l of listas) rolarAteOFim(l);
     }
-    if (listas.length && raiz.querySelector(SEL.abaPrivada)) avisar('chat-privado');
+    if (memoria.viva && memoria.dentro) avisar('capturando');
+    else if (listas.length && raiz.querySelector(SEL.abaPrivada)) avisar('chat-privado');
     else avisar(listas.length ? 'capturando' : perguntas.length || (numero && naReuniao()) ? 'chat-fechado' : 'sem-reuniao');
   }
 
@@ -87,9 +96,40 @@
       enviadas = new Set();
       privadas = new Set();
       textosVistos = new Set();
+      daMemoria = new Map();
     }
     numero = novo;
   }
+
+  // ---------- Memória da página ----------
+
+  /** Pergunta a memoria.js o que chegou. A resposta vem na hora, antes de dispatchEvent voltar. */
+  function lerMemoria() {
+    memoria = { viva: false };
+    if (!naReuniao()) return;
+    document.dispatchEvent(new CustomEvent('getmeetingchat:ler', { detail: pedirTudo ? 'tudo' : '' }));
+    if (!memoria.viva) return;
+    pedirTudo = false;
+    for (const id of memoria.privadas) {
+      conhecidas.add(id);
+      privadas.add(id);
+    }
+    for (const m of memoria.itens) {
+      if (m.origem === 'pergunta') perguntasConhecidas.add(hash(m.texto));
+      else conhecidas.add(m.id);
+      const chave = `${m.origem === 'pergunta' ? 'q:' : ''}${m.id}:${hash(m.texto)}`;
+      if (enviadas.has(chave)) continue;
+      // Id de público com nome de destino desconhecido (outro idioma): vai marcada para o operador confirmar.
+      const incerto = m.origem === 'chat' && classificar(m.destino) !== 'publico';
+      daMemoria.set(chave, montar(chave, m.nome.replace(/\s+/g, ' ').trim(), m.texto, m.origem, incerto));
+    }
+  }
+  document.addEventListener('getmeetingchat:dados', (e) => {
+    try {
+      memoria = JSON.parse(e.detail);
+    } catch { /* resposta inválida: segue pela tela */ }
+  });
+  const jaNaMemoria = (el, corpo) => [el.closest('[data-id]')?.dataset.id, el.querySelector('[data-id]')?.dataset.id, corpo?.id].some((id) => conhecidas.has(id));
 
   // ---------- Localizar o chat ----------
 
@@ -241,6 +281,7 @@
         }
         anterior = cab;
         if (!texto) continue; // figura ou arquivo sem texto
+        if (jaNaMemoria(el, alvo)) continue;
         const chave = chaveId || `h:${hash(`${cab.nome}\n${texto}`)}`;
         if (chaveId && cab.nome) cabecalhos.set(chaveId, cab);
         const completo = (rotulo || proprio.nome) && cab.destino !== 'incerto';
@@ -249,7 +290,7 @@
         if (privadas.has(chave) && !(completo && cab.destino === 'publico')) continue;
         // O cabeçalho saiu da tela, mas a mensagem já foi tratada (pode ter sido barrada como privada).
         if (!cab.nome && textosVistos.has(hash(texto))) continue;
-        if (!estavel(el, JSON.stringify([id, cab, texto]), completo ? ESTAVEL : ESTAVEL_SEM_CABECALHO)) continue;
+        if (!estavel(el, JSON.stringify([id, cab, texto]), memoria.viva ? ESPERA_MEMORIA : completo ? ESTAVEL : ESTAVEL_SEM_CABECALHO)) continue;
         if (cab.nome) textosVistos.add(hash(texto));
         if (cab.destino === 'privado') {
           privadas.add(chave); // não sai do computador
@@ -265,11 +306,11 @@
     const prontas = [];
     for (const el of internos(els)) {
       const { t: texto, alvo } = textoDe(el, SEL.perguntaTexto);
-      if (!texto) continue;
+      if (!texto || perguntasConhecidas.has(hash(texto))) continue;
       const nome = textoDe(el, SEL.perguntaNome).t.replace(/\s+/g, ' ');
       const id = idNoZoom(el, alvo);
       const chave = `q:${id ? `${id}:${hash(texto)}` : hash(`${nome}\n${texto}`)}`;
-      if (enviadas.has(chave) || !estavel(el, JSON.stringify([id, nome, texto]), nome ? ESTAVEL : ESTAVEL_SEM_CABECALHO)) continue;
+      if (enviadas.has(chave) || !estavel(el, JSON.stringify([id, nome, texto]), memoria.viva ? ESPERA_MEMORIA : nome ? ESTAVEL : ESTAVEL_SEM_CABECALHO)) continue;
       prontas.push(montar(chave, nome, texto, 'pergunta', false));
     }
     return prontas;
@@ -298,7 +339,10 @@
     const destino = enviadas; // se a reunião mudar no meio, não marca na nova
     try {
       const r = await chrome.runtime.sendMessage({ tipo: 'mensagens', mensagens });
-      if (r?.ok) for (const m of mensagens) destino.add(m.chave);
+      if (r?.ok) for (const m of mensagens) {
+        destino.add(m.chave);
+        daMemoria.delete(m.chave);
+      }
     } catch { /* fundo indisponível: tenta de novo no próximo ciclo */ }
     enviando = false;
   }

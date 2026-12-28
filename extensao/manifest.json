@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GetMeetingChat",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Envia o chat da reunião aberta no navegador para o seu painel de aprovação.",
   "minimum_chrome_version": "126",
   "permissions": ["storage"],
@@ -9,6 +9,14 @@
   "background": { "service_worker": "fundo.js" },
   "action": { "default_title": "GetMeetingChat", "default_popup": "popup.html" },
   "content_scripts": [
+    {
+      "matches": ["https://*.zoom.us/*", "https://*.zoom.com/*"],
+      "js": ["memoria.js"],
+      "all_frames": true,
+      "match_about_blank": true,
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
     {
       "matches": ["https://*.zoom.us/*", "https://*.zoom.com/*"],
       "js": ["captura.js"],

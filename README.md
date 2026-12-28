@@ -54,7 +54,7 @@ Sem Redis configurado, a fila fica na memória: some quando o servidor para. Em 
 ## Durante o evento
 
 - Entre no Zoom **pelo Chrome**, não pelo aplicativo. O anfitrião precisa permitir a entrada pelo navegador.
-- Deixe o Zoom numa janela separada, visível e com o chat aberto. A extensão mantém o chat rolado até o fim.
+- Deixe o Zoom numa janela separada e visível. O chat pode ficar fechado ou escondido, inclusive durante o compartilhamento de tela: a extensão lê as mensagens da memória da página. Se um dia essa leitura falhar, ela passa a ler o painel do chat, e o painel de aprovação avisa quando for preciso abri-lo.
 - Zoom, painel e vMix podem estar em computadores diferentes. Todos precisam de internet. Nos testes locais, com o vMix em outro computador da mesma rede, preencha `IP_REDE_LOCAL` no `.env.local` com o IP do computador que roda o app e reinicie: o link do GC copiado no painel passa a usar esse IP.
 - No painel, copie o link do GC e use num input **Web Browser** do vMix, em 1920 x 1080. O mesmo link serve para todas as reuniões.
 - Mensagens privadas não saem do computador: são só contadas na janela da extensão. Se o destino não puder ser identificado, a mensagem chega com aviso e pede um segundo clique.
@@ -94,7 +94,7 @@ Valem nos dois painéis, com o cursor fora dos campos de texto: setas para cima 
 
 ## Se algo der errado
 
-- **A captura parou depois de uma mudança do Zoom:** o ajuste é no bloco `SEL`, no topo de `extensao/captura.js`. O arquivo `testes/estrutura-zoom.js`, colado no console da reunião, copia a estrutura do chat sem nomes nem mensagens.
+- **A captura só funciona com o chat aberto, ou parou, depois de uma mudança do Zoom:** o ajuste da leitura pela memória é no topo de `extensao/memoria.js`, e o da leitura pela tela, no bloco `SEL`, no topo de `extensao/captura.js`. O arquivo `testes/estrutura-zoom.js`, colado no console da reunião, copia a estrutura do chat sem nomes nem mensagens.
 - **A internet caiu durante a transmissão:** o GC mantém o que está na tela, e a saída automática continua valendo. Para tirar antes disso, desative o input no vMix. Se a queda for longa, use um título (GT) do próprio vMix, digitando nome e mensagem. As mensagens do chat ficam guardadas na extensão e chegam quando a conexão voltar.
 
 ## Testes
