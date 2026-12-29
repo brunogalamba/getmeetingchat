@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { Abas, Botoes, detalhes, Edicao, hora, Notas, Retorno, useFila, useNovas, VAZIO, type PropsFila } from '../painel/partes.tsx';
+import { Abas, Avatar, Botoes, detalhes, Edicao, hora, Notas, Retorno, useFila, useNovas, VAZIO, type PropsFila } from '../painel/partes.tsx';
 
 const tamanho = (n: number) => (n <= 70 ? 'g' : n <= 180 ? 'm' : n <= 480 ? 'p' : 'pp');
 
@@ -55,7 +55,7 @@ export default function Decisao(p: PropsFila) {
             </div>
             {/* A chave recria os botões a cada mensagem: o foco não passa de uma para a outra. */}
             <article key={m.id} data-mensagem={m.id}>
-              <header><span className="nome">{m.nome || 'Sem nome'}</span> <span className="fraco">{[hora(m.chegouEm), detalhes(m)].filter(Boolean).join(' · ')}</span></header>
+              <header><Avatar nome={m.nome} /><span className="nome">{m.nome || 'Sem nome'}</span> <span className="fraco">{[hora(m.chegouEm), detalhes(m)].filter(Boolean).join(' · ')}</span></header>
               <Notas m={m} />
               {r ? <Edicao f={f} m={m} r={r} p={p} /> : (
                 <>

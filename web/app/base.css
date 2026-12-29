@@ -1,24 +1,24 @@
 :root {
   color-scheme: dark;
-  --fundo: #2a2c2f;
-  --bloco: #34373b;
-  --bloco2: #40444a;
-  --linha: #50555b;
-  --texto: #f3f2ee;
-  --fraco: #bcbfc3;
-  --acao: #ecebe5;
-  --acao-texto: #1d1f21;
-  --foco: #8fc1ff;
-  --ar: #d3322a;
-  --ar-fundo: #4a2826;
-  --alerta: #f0b64a;
-  --ok: #4fb477;
+  --fundo: #0d1526;
+  --bloco: #15213a;
+  --bloco2: #1f2f4f;
+  --linha: #2b3d63;
+  --texto: #eef4ff;
+  --fraco: #9fb2d6;
+  --acao: #4cc2ff;
+  --acao-texto: #04182b;
+  --foco: #ffd166;
+  --ar: #e5383b;
+  --ar-fundo: #4b1a2c;
+  --alerta: #ffb703;
+  --ok: #3ddc97;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--fundo); color: var(--texto); font: 16px/1.45 'Archivo Variable', system-ui, sans-serif; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button {
-  min-height: 44px; padding: 0 16px; border: 1px solid var(--linha); border-radius: 4px;
+  min-height: 44px; padding: 0 16px; border: 1px solid var(--linha); border-radius: 8px;
   background: var(--bloco2); font-weight: 600; cursor: pointer;
 }
 button:hover:not(:disabled) { border-color: var(--fraco); }
@@ -27,7 +27,7 @@ button.principal { background: var(--acao); border-color: var(--acao); color: va
 button.perigo { background: var(--ar); border-color: var(--ar); color: #fff; }
 button.alerta { background: var(--alerta); border-color: var(--alerta); color: #2b1a00; }
 input, select, textarea {
-  width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--linha); border-radius: 4px; background: var(--fundo);
+  width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--linha); border-radius: 8px; background: var(--fundo);
 }
 .credito { margin: 32px 0 0; text-align: center; font-size: 13px; color: var(--fraco); }
 .credito a { color: inherit; text-underline-offset: 3px; }

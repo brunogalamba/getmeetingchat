@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Abas, Botoes, detalhes, Edicao, hora, Notas, Retorno, useFila, useNovas, VAZIO, type PropsFila } from './partes.tsx';
+import { Abas, Avatar, Botoes, detalhes, Edicao, hora, Notas, Retorno, useFila, useNovas, VAZIO, type PropsFila } from './partes.tsx';
 
 /** Fila do operador: todas à vista, cada uma com seus botões. */
 export default function Lista(p: PropsFila) {
@@ -41,7 +41,7 @@ export default function Lista(p: PropsFila) {
                 {r ? <Edicao f={f} m={m} r={r} p={p} /> : (
                   <>
                     <div className="conteudo">
-                      <div><span className="nome">{m.nome || 'Sem nome'}</span> <span className="fraco">{detalhes(m)}</span></div>
+                      <div><Avatar nome={m.nome} /><span className="nome">{m.nome || 'Sem nome'}</span> <span className="fraco">{detalhes(m)}</span></div>
                       <p className="texto">{m.texto}</p>
                       <Notas m={m} />
                     </div>

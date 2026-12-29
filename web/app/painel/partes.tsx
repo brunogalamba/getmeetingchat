@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import type { EstadoPublico, Mensagem, Sinal as SinalZoom, Situacao } from '../../lib/tipos.ts';
 import Arte from '../gc/arte.tsx';
 
@@ -464,6 +464,14 @@ export function Notas({ m }: { m: Mensagem }) {
 }
 export const detalhes = (m: Mensagem) =>
   [m.origem === 'pergunta' && 'Pergunta', m.exibidaEm && `no ar às ${hora(m.exibidaEm)}`].filter(Boolean).join(' · ');
+
+/** Iniciais numa cor fixa por nome, para achar a pessoa de relance. */
+export function Avatar({ nome }: { nome: string }) {
+  const palavras = nome.trim().split(/\s+/);
+  const iniciais = [palavras[0], palavras.length > 1 ? palavras.at(-1)! : ''].map((x) => Array.from(x)[0] ?? '').join('');
+  const cor = Array.from(nome).reduce((t, c) => (t * 31 + c.codePointAt(0)!) % 360, 0);
+  return <span className="av" aria-hidden="true" style={{ '--h': cor } as CSSProperties}>{iniciais.toUpperCase() || '?'}</span>;
+}
 
 export function Edicao({ f, m, r, p }: { f: Controle; m: Mensagem; r: Rascunho; p: PropsFila }) {
   const caixa = useRef<HTMLTextAreaElement>(null);
