@@ -79,7 +79,7 @@ export function acesso(o: Obj): { numero: string; nome: string; horas: number } 
   if (o.horas !== 24 && o.horas !== 168) throw new ErroHttp(400, 'Validade inválida.');
   return { numero, nome: o.nome.trim(), horas: o.horas };
 }
-export function config(o: Obj): Config {
+export function config(o: Obj): Omit<Config, 'tpLargura'> {
   if (!ehModelo(o.modelo)) throw new ErroHttp(400, 'Modelo inválido.');
   const c = objeto(o.cores);
   const cor = (k: keyof Cores) => {
@@ -94,4 +94,11 @@ export function config(o: Obj): Config {
     modelo: o.modelo, segundos: o.segundos as number,
     cores: { nomeFundo: cor('nomeFundo'), nomeTexto: cor('nomeTexto'), textoFundo: cor('textoFundo'), textoTexto: cor('textoTexto') },
   };
+}
+
+export function larguraTp(v: unknown): number {
+  if (!Number.isInteger(v) || (v as number) < 20 || (v as number) > 100) {
+    throw new ErroHttp(400, 'A largura precisa ficar entre 20 e 100%.');
+  }
+  return v as number;
 }

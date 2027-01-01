@@ -29,12 +29,15 @@ function ajustar(area: HTMLElement, bloco: HTMLElement) {
 
 export default function Tp({ chave, espelho }: { chave: string; espelho: boolean }) {
   const [tela, setTela] = useState<Tela | null>(null);
+  const [largura, setLargura] = useState(100);
   const area = useRef<HTMLDivElement>(null);
   const bloco = useRef<HTMLDivElement>(null);
 
-  useEffect(() => acompanhar(chave, (alvo) => {
-    setTela((antes) => (JSON.stringify(antes) === JSON.stringify(alvo) ? antes : alvo));
-  }), [chave]);
+  useEffect(() => acompanhar(
+    chave,
+    (alvo) => setTela((antes) => (JSON.stringify(antes) === JSON.stringify(alvo) ? antes : alvo)),
+    (e) => setLargura(e.tpLargura),
+  ), [chave]);
 
   useLayoutEffect(() => {
     const medir = () => { if (area.current && bloco.current) ajustar(area.current, bloco.current); };
@@ -47,11 +50,11 @@ export default function Tp({ chave, espelho }: { chave: string; espelho: boolean
       document.fonts.removeEventListener('loadingdone', medir);
       window.removeEventListener('resize', medir);
     };
-  }, [tela]);
+  }, [tela, largura]);
 
   return (
     <main className={espelho ? 'tp espelho' : 'tp'}>
-      <div className="tp-area" ref={area}>
+      <div className="tp-area" ref={area} style={{ width: `${largura}%` }}>
         {tela && (
           <div className="tp-bloco" ref={bloco}>
             {tela.nome && <p className="tp-nome">{tela.nome}</p>}

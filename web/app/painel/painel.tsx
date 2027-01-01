@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Mensagem, RespostaPainel, Reuniao } from '../../lib/tipos.ts';
 import Credito from '../credito.tsx';
 import Aparencia from './aparencia.tsx';
+import DimensaoTp from './dimensao-tp.tsx';
 import Lista from './lista.tsx';
 import Moderadores from './moderadores.tsx';
 import { Alertas, Atalhos, Aviso, dataHora, ErroApi, INTERVALO_PAUSA, Monitor, Pausa, pedir, Sinais, useAcoes, usePausa, type Previa, type Sinal } from './partes.tsx';
@@ -214,6 +215,11 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
           <summary>Aparência e tempo do GC</summary>
           <Aparencia key={JSON.stringify([dados.config.modelo, dados.config.cores, dados.config.segundos])} config={dados.config} ocupado={ocupado}
             salvar={(c) => agir(() => pedir('/api/estado', 'POST', { acao: 'configurar', ...c }))} />
+        </details>
+        <details>
+          <summary>Dimensionamento do teleprompter</summary>
+          <DimensaoTp key={dados.config.tpLargura} largura={dados.config.tpLargura} ocupado={ocupado}
+            salvar={(largura) => agir(() => pedir('/api/estado', 'POST', { acao: 'dimensionar-tp', largura }))} />
         </details>
         <details>
           <summary>Moderadores</summary>

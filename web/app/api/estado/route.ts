@@ -1,8 +1,8 @@
 import { armazenamento } from '../../../lib/armazenamento.ts';
 import { ErroHttp } from '../../../lib/erros.ts';
-import { configurar, exibir, tirar } from '../../../lib/fila.ts';
+import { configurar, dimensionarTp, exibir, tirar } from '../../../lib/fila.ts';
 import { corpo, json, rota } from '../../../lib/rota.ts';
-import { config, idMensagem, idReuniao, objeto, visto } from '../../../lib/validar.ts';
+import { config, idMensagem, idReuniao, larguraTp, objeto, visto } from '../../../lib/validar.ts';
 
 export const POST = rota('sessao', async (req) => {
   const o = objeto(await corpo(req));
@@ -12,6 +12,7 @@ export const POST = rota('sessao', async (req) => {
   }
   if (o.acao === 'tirar') await tirar(db);
   else if (o.acao === 'configurar') await configurar(db, config(o));
+  else if (o.acao === 'dimensionar-tp') await dimensionarTp(db, larguraTp(o.largura));
   else throw new ErroHttp(400, 'Ação inválida.');
   return json({ ok: true });
 });

@@ -2,7 +2,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
 body { color: #fff; font-family: 'Archivo Variable', system-ui, sans-serif; }
 .tp { position: fixed; inset: 0; padding: 4vmin; cursor: none; }
 .tp.espelho { transform: scaleX(-1); }
-.tp-area { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.tp-area { height: 100%; margin: 0 auto; display: flex; align-items: center; justify-content: center; }
 .tp-bloco { width: 100%; text-align: center; line-height: 1.25; }
 .tp-bloco p { margin: 0; }
 .tp-nome { font-size: .6em; font-weight: 800; color: #4cc2ff; margin-bottom: .4em !important; }

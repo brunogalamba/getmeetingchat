@@ -98,6 +98,10 @@ html, body { height: 100%; }
 .config { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; margin-bottom: 10px; }
 .config input[type=color] { padding: 4px; }
 .aparencia { display: grid; gap: 12px; }
+.dimensao { display: grid; gap: 12px; }
+.dimensao > * { margin: 0 !important; }
+.opcao { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.painel .opcao input { width: 20px; height: 20px; min-height: 0; margin: 0; flex: none; }
 .aparencia > * { min-width: 0; margin: 0 !important; }
 .aparencia .quadro { margin: 0; }
 .modelos { border: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

@@ -9,7 +9,7 @@ export const DIA = 24 * 60 * 60;
 export const SEIS_HORAS = 6 * 60 * 60;
 export const LIMITE = 1000;
 export const SEM_NUMERO = 'sem-numero';
-const CONFIG_PADRAO: Config = { modelo: 'classico', cores: MODELOS.classico.cores, segundos: 0 };
+const CONFIG_PADRAO: Config = { modelo: 'classico', cores: MODELOS.classico.cores, segundos: 0, tpLargura: 100 };
 /** A aparência não tem dado de ninguém: fica guardada entre um evento e outro. */
 const VALE_CONFIG = 90 * DIA;
 const lerConfig = (c: string | null): Config => ({ ...CONFIG_PADRAO, ...ler<Config>(c) });
@@ -172,22 +172,28 @@ export async function tirar(db: Armazenamento) {
   await db.del(ESTADO);
 }
 
-export async function configurar(db: Armazenamento, nova: Config, agora = Date.now()) {
+export async function configurar(db: Armazenamento, nova: Omit<Config, 'tpLargura'>, agora = Date.now()) {
   const [e, c] = await db.mget(ESTADO, CONFIG);
   const atual = lerConfig(c);
   // O que já saiu sozinho é apagado antes, senão um tempo maior o traria de volta ao ar sem clique.
   if (e && !resolver(ler<NoAr>(e), atual, agora).visivel) await db.delSe(ESTADO, e);
   const mudouEm = nova.segundos === atual.segundos ? atual.mudouEm : agora;
-  await db.set(CONFIG, JSON.stringify({ ...nova, mudouEm }), VALE_CONFIG);
+  await db.set(CONFIG, JSON.stringify({ ...atual, ...nova, mudouEm }), VALE_CONFIG);
+}
+
+/** Só o tamanho do TP: a aparência e o tempo do GC ficam como estão. */
+export async function dimensionarTp(db: Armazenamento, tpLargura: number) {
+  const [c] = await db.mget(CONFIG);
+  await db.set(CONFIG, JSON.stringify({ ...lerConfig(c), tpLargura }), VALE_CONFIG);
 }
 
 function resolver(noAr: NoAr | null, config: Config, agora: number): EstadoPublico {
   const saiEm = noAr && config.segundos > 0
     ? Math.max(noAr.desde, config.mudouEm ?? 0) + config.segundos * 1000 : null;
   const visivel = !!noAr && (saiEm === null || agora < saiEm);
-  if (!visivel) return { visivel: false, exibicao: null, nome: '', texto: '', modelo: config.modelo, cores: config.cores, restanteMs: null };
+  if (!visivel) return { visivel: false, exibicao: null, nome: '', texto: '', modelo: config.modelo, cores: config.cores, tpLargura: config.tpLargura, restanteMs: null };
   return {
-    visivel: true, exibicao: noAr.exibicao, nome: noAr.nome, texto: noAr.texto, modelo: config.modelo, cores: config.cores,
+    visivel: true, exibicao: noAr.exibicao, nome: noAr.nome, texto: noAr.texto, modelo: config.modelo, cores: config.cores, tpLargura: config.tpLargura,
     restanteMs: saiEm === null ? null : saiEm - agora,
   };
 }

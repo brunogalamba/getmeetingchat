@@ -945,6 +945,29 @@ test('TP: mostra o que está no ar, centralizado, em pé e deitado, e espelhado 
     await painel.waitForTimeout(600);
   }
 
+  // Área personalizada: metade da largura, ainda centralizada; depois volta a preencher.
+  const area = () => tp.locator('.tp-area').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { parte: r.width / el.parentElement!.clientWidth, centro: r.x + r.width / 2 - innerWidth / 2 };
+  });
+  await painel.getByText('Dimensionamento do teleprompter').click();
+  await painel.getByLabel('Área de exibição personalizada').check();
+  await painel.getByLabel('Largura da área').fill('50');
+  await painel.getByRole('button', { name: 'Salvar tamanho do TP' }).click();
+  await expect.poll(async () => (await area()).parte, { timeout: 7000 }).toBeLessThan(0.55);
+  expect(Math.abs((await area()).centro)).toBeLessThan(3);
+  expect(await tp.locator('.tp-bloco').evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight <= el.parentElement!.clientHeight)).toBe(true);
+  await tp.screenshot({ path: '.tmp/tp-metade.png' });
+  await painel.setViewportSize({ width: 375, height: 800 });
+  await painel.getByRole('button', { name: 'Salvar tamanho do TP' }).scrollIntoViewIfNeeded();
+  expect(await painel.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await painel.screenshot({ path: '.tmp/dimensao-375.png' });
+  await painel.setViewportSize({ width: 1280, height: 800 });
+  await painel.getByLabel('Preencher toda a tela').check();
+  await painel.getByRole('button', { name: 'Salvar tamanho do TP' }).click();
+  await expect.poll(async () => (await area()).parte, { timeout: 7000 }).toBeGreaterThan(0.9);
+  await painel.getByText('Dimensionamento do teleprompter').click();
+
   await tp.goto(`${BASE}/tp?chave=${CHAVES.CHAVE_GC}&espelho=1`);
   await expect(tp.locator('.tp')).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)');
   await painel.getByRole('button', { name: 'Tirar do ar' }).click();

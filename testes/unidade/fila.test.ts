@@ -253,3 +253,14 @@ test('GC: modelos legíveis e aparência validada e guardada', async () => {
   const e = await f.estadoGc(db, r.agora);
   assert.deepEqual([e.modelo, e.cores, e.visivel], ['etiqueta', CORES, false]);
 });
+
+test('largura do TP: padrão 100, sobrevive ao salvar o GC e não mexe nele', async () => {
+  const { db } = montar();
+  await f.configurar(db, { modelo: 'lateral', cores: CORES, segundos: 7 }, T0);
+  await f.dimensionarTp(db, 60);
+  let e = await f.estadoGc(db, T0);
+  assert.deepEqual([e.tpLargura, e.modelo], [60, 'lateral']);
+  await f.configurar(db, { modelo: 'faixa', cores: CORES, segundos: 7 }, T0);
+  e = await f.estadoGc(db, T0);
+  assert.deepEqual([e.tpLargura, e.modelo], [60, 'faixa']);
+});

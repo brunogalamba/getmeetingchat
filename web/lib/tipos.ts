@@ -43,6 +43,8 @@ export interface NoAr {
 }
 
 export interface Config {
+  /** Largura da área do TP, em % da tela. 100 = preencher toda a tela. */
+  tpLargura: number;
   modelo: Modelo;
   cores: Cores;
   segundos: number;
@@ -61,6 +63,8 @@ export interface Sinal {
 
 /** O que o GC e o painel recebem, com a saída automática já resolvida. */
 export interface EstadoPublico {
+  /** Largura da área do TP, em % da tela. 100 = preencher toda a tela. */
+  tpLargura: number;
   visivel: boolean;
   exibicao: string | null;
   nome: string;
