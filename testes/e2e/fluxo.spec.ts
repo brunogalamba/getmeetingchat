@@ -117,14 +117,14 @@ test('reuniões separadas, aviso sem troca automática e JSON', async () => {
   await expect(cartao(painel, 'da reunião três')).toBeVisible();
   await expect(cartao(painel, 'da reunião quatro')).toHaveCount(0);
 
-  await painel.getByText('Links do GC e histórico').click();
+  await painel.locator('summary', { hasText: 'Reunião' }).click();
   const [baixado] = await Promise.all([painel.waitForEvent('download'), painel.getByRole('button', { name: 'Baixar JSON' }).click()]);
   expect(baixado.suggestedFilename()).toMatch(/^reuniao-333333333-\d{8}-\d{4}\.json$/);
   const j = JSON.parse(readFileSync(await baixado.path(), 'utf8'));
   expect(j.numero).toBe('333333333');
   expect(j.mensagens).toHaveLength(1);
   expect(j.mensagens[0]).toMatchObject({ nome: 'Ana', texto: 'da reunião três: çãé 🎉', situacao: 'nova', foiAoArEm: null });
-  await painel.getByText('Links do GC e histórico').click();
+  await painel.locator('summary', { hasText: 'Reunião' }).click();
 
   await painel.getByRole('button', { name: 'Ver essa reunião' }).click();
   await expect(cartao(painel, 'da reunião quatro')).toBeVisible();
@@ -418,9 +418,9 @@ test('GC: fundo, texto longo, saída automática sem internet e chave inválida'
   await gc.waitForTimeout(600);
   await gc.screenshot({ path: '.tmp/gc-longo.png' });
 
-  await painel.getByText('Aparência e tempo do GC').click();
+  await painel.locator('summary', { hasText: 'Saída automática' }).click();
   await painel.getByLabel('Sai sozinho após').fill('4');
-  await painel.getByRole('button', { name: 'Salvar configurações' }).click();
+  await painel.getByRole('button', { name: 'Salvar tempo' }).click();
   await painel.waitForTimeout(800);
   await cartao(painel, 'curta com tempo').getByRole('button', { name: 'Colocar no ar' }).click();
   await expect(gc.locator('.gc.dentro .gc-texto')).toHaveText('curta com tempo', { timeout: 3000 });
@@ -428,7 +428,7 @@ test('GC: fundo, texto longo, saída automática sem internet e chave inválida'
   await expect(gc.locator('.gc')).toHaveCount(0, { timeout: 6000 });
   await gc.unroute('**/api/gc');
   await painel.getByLabel('Sai sozinho após').fill('0');
-  await painel.getByRole('button', { name: 'Salvar configurações' }).click();
+  await painel.getByRole('button', { name: 'Salvar tempo' }).click();
   await painel.waitForTimeout(800);
 
   await aba('Exibidas');
@@ -441,12 +441,12 @@ test('GC: fundo, texto longo, saída automática sem internet e chave inválida'
   // Trocar o tempo com a mensagem já no ar.
   await gc.unroute('**/api/gc');
   await painel.getByLabel('Sai sozinho após').fill('3');
-  await painel.getByRole('button', { name: 'Salvar configurações' }).click();
+  await painel.getByRole('button', { name: 'Salvar tempo' }).click();
   await expect(gc.locator('.gc')).toHaveCount(0, { timeout: 10_000 });
   await expect(painel.getByRole('heading', { name: 'Nada no ar' })).toBeVisible();
   await painel.waitForTimeout(600);
   await painel.getByLabel('Sai sozinho após').fill('0');
-  await painel.getByRole('button', { name: 'Salvar configurações' }).click();
+  await painel.getByRole('button', { name: 'Salvar tempo' }).click();
   await gc.waitForTimeout(2500);
   await expect(gc.locator('.gc')).toHaveCount(0);
 
@@ -474,8 +474,8 @@ test('GC: seis modelos no ar, com cores próprias, texto longo e sem nome', asyn
   await cartao(painel, 'Vai ter').getByRole('button', { name: 'Colocar no ar' }).click();
   await expect(gc.locator('.gc.dentro')).toBeVisible();
 
-  if (!(await painel.getByRole('radio', { name: 'Clássico' }).isVisible())) await painel.getByText('Aparência e tempo do GC').click();
-  const salvar = painel.getByRole('button', { name: 'Salvar configurações' });
+  if (!(await painel.getByRole('radio', { name: 'Clássico' }).isVisible())) await painel.locator('summary', { hasText: 'GC (vMix/OBS)' }).click();
+  const salvar = painel.getByRole('button', { name: 'Salvar aparência' });
   const nomes = ['Barra lateral', 'Faixa inteira', 'Citação', 'Etiqueta', 'Central', 'Clássico'];
   for (const n of nomes) {
     await painel.getByRole('radio', { name: n }).check();
@@ -552,7 +552,7 @@ test('GC: seis modelos no ar, com cores próprias, texto longo e sem nome', asyn
   await painel.getByRole('button', { name: 'Usar as cores sugeridas' }).click();
   await salvar.click();
   await painel.waitForTimeout(800);
-  await painel.getByText('Aparência e tempo do GC').click();
+  await painel.locator('summary', { hasText: 'GC (vMix/OBS)' }).click();
   await painel.getByRole('button', { name: 'Tirar do ar' }).click();
 });
 
@@ -783,7 +783,7 @@ test('painel cabe em 375 px; título, apagar e janela da extensão', async () =>
   await expect(popup.locator('#servidor')).toHaveText('Conectado');
   await popup.screenshot({ path: '.tmp/popup.png' });
 
-  if (!(await painel.getByRole('button', { name: 'Apagar esta reunião' }).isVisible())) await painel.getByText('Links do GC e histórico').click();
+  if (!(await painel.getByRole('button', { name: 'Apagar esta reunião' }).isVisible())) await painel.locator('summary', { hasText: 'Reunião' }).click();
   await painel.getByRole('button', { name: 'Apagar esta reunião' }).click();
   await painel.getByRole('button', { name: 'Apagar de vez' }).click();
   await expect(painel.locator('.reuniao select').locator('option').filter({ hasText: '999999999' })).toHaveCount(0, { timeout: 5000 });
@@ -950,7 +950,7 @@ test('TP: mostra o que está no ar, centralizado, em pé e deitado, e espelhado 
     const r = el.getBoundingClientRect();
     return { parte: r.width / el.parentElement!.clientWidth, centro: r.x + r.width / 2 - innerWidth / 2 };
   });
-  await painel.getByText('Dimensionamento do teleprompter').click();
+  await painel.locator('summary', { hasText: 'Teleprompter' }).click();
   await painel.getByLabel('Área de exibição personalizada').check();
   await painel.getByLabel('Largura da área').fill('50');
   await painel.getByRole('button', { name: 'Salvar tamanho do TP' }).click();
@@ -966,7 +966,7 @@ test('TP: mostra o que está no ar, centralizado, em pé e deitado, e espelhado 
   await painel.getByLabel('Preencher toda a tela').check();
   await painel.getByRole('button', { name: 'Salvar tamanho do TP' }).click();
   await expect.poll(async () => (await area()).parte, { timeout: 7000 }).toBeGreaterThan(0.9);
-  await painel.getByText('Dimensionamento do teleprompter').click();
+  await painel.locator('summary', { hasText: 'Teleprompter' }).click();
 
   await tp.goto(`${BASE}/tp?chave=${CHAVES.CHAVE_GC}&espelho=1`);
   await expect(tp.locator('.tp')).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)');

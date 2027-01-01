@@ -14,7 +14,7 @@ Zoom no Chrome -> extensão -> app Next.js -> /painel (aprovação) e /gc (vMix)
 - **Mensagens privadas ficam de fora:** não saem do computador que captura.
 - **Painel do Moderador:** outra pessoa escolhe as mensagens por um link próprio, que vence e pode ser cancelado.
 - **Seis modelos de GC,** com cores de fundo e de fonte, em fundo verde ou transparente.
-- **Saída automática** do GC por tempo, ou só no clique.
+- **Saída automática** do GC e do teleprompter por tempo, ou só no clique.
 - **Queda de internet:** o GC mantém o que está na tela, e a extensão guarda as mensagens para enviar depois.
 
 ## Estado atual
@@ -76,15 +76,19 @@ Depois de 15 minutos sem captura, sem mudança na fila e sem ninguém usar a tel
 
 ## TP (teleprompter)
 
-Tela para quem apresenta ler a mensagem que está no ar: fundo preto, texto centralizado e do maior tamanho que couber, em tela deitada ou em pé. Em **Links do GC e histórico**, copie **Copiar link do TP** e abra em qualquer navegador. Para usar com vidro de teleprompter, copie o link **espelhado**.
+Tela para quem apresenta ler a mensagem que está no ar: fundo preto, texto centralizado e do maior tamanho que couber, em tela deitada ou em pé. Em **Teleprompter**, clique em **Copiar link do TP** e abra em qualquer navegador. Para usar com vidro de teleprompter, copie o link **espelhado**.
 
-Em **Dimensionamento do teleprompter**, escolha **Preencher toda a tela** ou **Área de exibição personalizada**, com a largura em %, de 20 a 100. A área fica centralizada, e a mudança vale na hora.
+No mesmo grupo, em **Dimensionamento do teleprompter**, escolha **Preencher toda a tela** ou **Área de exibição personalizada**, com a largura em %, de 20 a 100. A área fica centralizada, e a mudança vale na hora.
 
 O TP mostra o mesmo que o GC e sai junto com ele. Os modelos e as cores do GC não se aplicam. O link usa a mesma chave do GC: não divulgue. Cada TP aberto consome o mesmo que um GC.
 
+## Organização do painel
+
+O painel agrupa os ajustes por assunto: **Saída automática** (tempo, vale para GC e TP), **GC (vMix/OBS)**, **Teleprompter**, **Moderadores** e **Reunião** (baixar JSON e apagar).
+
 ## Aparência do GC
 
-Em **Aparência e tempo do GC**, no painel, escolha um dos seis modelos (Clássico, Barra lateral, Faixa inteira, Citação, Etiqueta e Central) e as cores de fundo e de fonte do nome e da mensagem. A prévia mostra o resultado antes de salvar. Ao salvar, vale na hora, inclusive para o que já está no ar.
+No painel, em **GC (vMix/OBS)**, copie os links do GC e escolha um dos seis modelos (Clássico, Barra lateral, Faixa inteira, Citação, Etiqueta e Central) e as cores de fundo e de fonte do nome e da mensagem. A prévia mostra o resultado antes de salvar. Ao salvar, vale na hora, inclusive para o que já está no ar.
 
 - O painel avisa se faltar contraste ou se alguma cor puder sumir no recorte do fundo verde.
 - A escolha fica guardada por 90 dias depois do último uso.

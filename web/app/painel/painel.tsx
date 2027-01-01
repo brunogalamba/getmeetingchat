@@ -6,6 +6,7 @@ import Aparencia from './aparencia.tsx';
 import DimensaoTp from './dimensao-tp.tsx';
 import Lista from './lista.tsx';
 import Moderadores from './moderadores.tsx';
+import Saida from './saida.tsx';
 import { Alertas, Atalhos, Aviso, dataHora, ErroApi, INTERVALO_PAUSA, Monitor, Pausa, pedir, Sinais, useAcoes, usePausa, type Previa, type Sinal } from './partes.tsx';
 
 const nomeReuniao = (r: Reuniao) =>
@@ -147,6 +148,10 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
     await pedir('/api/entrar', 'DELETE').then(() => location.replace('/entrar')).catch(falhou);
   }
 
+  /** Cada formulário envia só a sua parte; o servidor mantém o resto como está salvo. */
+  const configurar = (parte: Partial<Pick<RespostaPainel['config'], 'modelo' | 'cores' | 'segundos'>>) =>
+    agir(() => pedir('/api/estado', 'POST', { acao: 'configurar', ...parte }));
+
   if (!dados) {
     return (
       <main className="espera">
@@ -212,12 +217,20 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
           {reuniao?.numero === 'sem-numero' && <p>O número desta reunião não foi identificado. Mensagens de reuniões diferentes podem estar misturadas aqui.</p>}
         </Alertas>
         <details>
-          <summary>Aparência e tempo do GC</summary>
-          <Aparencia key={JSON.stringify([dados.config.modelo, dados.config.cores, dados.config.segundos])} config={dados.config} ocupado={ocupado}
-            salvar={(c) => agir(() => pedir('/api/estado', 'POST', { acao: 'configurar', ...c }))} />
+          <summary>Saída automática</summary>
+          <Saida key={dados.config.segundos} segundos={dados.config.segundos} ocupado={ocupado}
+            salvar={(segundos) => configurar({ segundos })} />
         </details>
         <details>
-          <summary>Dimensionamento do teleprompter</summary>
+          <summary>GC (vMix/OBS)</summary>
+          <Links tela="gc" chaveGc={chaveGc} baseGc={baseGc} />
+          <Aparencia key={JSON.stringify([dados.config.modelo, dados.config.cores])} config={dados.config} ocupado={ocupado}
+            salvar={configurar} />
+        </details>
+        <details>
+          <summary>Teleprompter</summary>
+          <Links tela="tp" chaveGc={chaveGc} baseGc={baseGc} />
+          <h3>Dimensionamento do teleprompter</h3>
           <DimensaoTp key={dados.config.tpLargura} largura={dados.config.tpLargura} ocupado={ocupado}
             salvar={(largura) => agir(() => pedir('/api/estado', 'POST', { acao: 'dimensionar-tp', largura }))} />
         </details>
@@ -225,18 +238,17 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
           <summary>Moderadores</summary>
           <Moderadores base={baseGc} sugerido={dados.sinal?.numero ?? reuniao?.numero ?? ''} aoFalhar={falhou} />
         </details>
-        <details>
-          <summary>Links do GC e histórico</summary>
-          <Links chaveGc={chaveGc} baseGc={baseGc} />
-          {reuniao && (
+        {reuniao && (
+          <details>
+            <summary>Reunião</summary>
             <div className="acoes">
               <button onClick={() => { location.href = `/api/exportar?reuniao=${reuniao.id}`; }}>Baixar JSON</button>
               <Apagar key={reuniao.id} nome={nomeReuniao(reuniao)} ocupado={ocupado} apagar={async () => {
                 if (await agir(() => pedir(`/api/reunioes?reuniao=${reuniao.id}`, 'DELETE'))) escolher(null);
               }} />
             </div>
-          )}
-        </details>
+          </details>
+        )}
         <Atalhos />
       </aside>
 
@@ -245,9 +257,9 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
   );
 }
 
-function Links({ chaveGc, baseGc }: { chaveGc: string; baseGc: string | null }) {
+function Links({ tela, chaveGc, baseGc }: { tela: 'gc' | 'tp'; chaveGc: string; baseGc: string | null }) {
   const [copiado, setCopiado] = useState('');
-  async function copiar(tela: 'gc' | 'tp', sufixo = '') {
+  async function copiar(sufixo = '') {
     const link = `${baseGc ?? location.origin}/${tela}?chave=${encodeURIComponent(chaveGc)}${sufixo}`;
     try {
       await navigator.clipboard.writeText(link);
@@ -259,10 +271,17 @@ function Links({ chaveGc, baseGc }: { chaveGc: string; baseGc: string | null }) 
   return (
     <>
       <div className="acoes">
-        <button onClick={() => copiar('gc')}>Copiar link com fundo verde</button>
-        <button onClick={() => copiar('gc', '&fundo=transparente')}>Copiar link transparente</button>
-        <button onClick={() => copiar('tp')}>Copiar link do TP</button>
-        <button onClick={() => copiar('tp', '&espelho=1')}>Copiar link do TP espelhado</button>
+        {tela === 'gc' ? (
+          <>
+            <button onClick={() => copiar()}>Copiar link com fundo verde</button>
+            <button onClick={() => copiar('&fundo=transparente')}>Copiar link transparente</button>
+          </>
+        ) : (
+          <>
+            <button onClick={() => copiar()}>Copiar link do TP</button>
+            <button onClick={() => copiar('&espelho=1')}>Copiar link do TP espelhado</button>
+          </>
+        )}
       </div>
       <p className="fraco texto" role="status">{copiado}</p>
     </>

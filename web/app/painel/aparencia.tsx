@@ -3,15 +3,14 @@ import { MODELOS, problemas, type Cores, type Modelo } from '../../lib/gc.ts';
 import type { Config } from '../../lib/tipos.ts';
 import Arte from '../gc/arte.tsx';
 
-type Escolha = Pick<Config, 'modelo' | 'cores' | 'segundos'>;
+type Escolha = Pick<Config, 'modelo' | 'cores'>;
 const iguais = (a: Cores, b: Cores) => (Object.keys(a) as (keyof Cores)[]).every((k) => a[k] === b[k]);
 
 export default function Aparencia(p: { config: Escolha; ocupado: boolean; salvar: (c: Escolha) => void }) {
   const [modelo, setModelo] = useState(p.config.modelo);
   const [cores, setCores] = useState(p.config.cores);
-  const [segundos, setSegundos] = useState(String(p.config.segundos));
   const sugeridas = MODELOS[modelo].cores;
-  const mudou = modelo !== p.config.modelo || !iguais(cores, p.config.cores) || Number(segundos) !== p.config.segundos;
+  const mudou = modelo !== p.config.modelo || !iguais(cores, p.config.cores);
 
   function trocar(novo: Modelo) {
     // Cores que a pessoa escolheu acompanham a troca de modelo; as sugeridas dão lugar às do novo.
@@ -25,7 +24,7 @@ export default function Aparencia(p: { config: Escolha; ocupado: boolean; salvar
   );
 
   return (
-    <form className="aparencia" onSubmit={(e) => { e.preventDefault(); p.salvar({ modelo, cores, segundos: Number(segundos) }); }}>
+    <form className="aparencia" onSubmit={(e) => { e.preventDefault(); p.salvar({ modelo, cores }); }}>
       <fieldset className="modelos">
         <legend>Modelo</legend>
         {(Object.keys(MODELOS) as Modelo[]).map((m) => (
@@ -53,10 +52,7 @@ export default function Aparencia(p: { config: Escolha; ocupado: boolean; salvar
       </div>
       <div role="status">{problemas(modelo, cores).map((x) => <p key={x} className="alerta-texto">{x}</p>)}</div>
 
-      <label className="campo">Sai sozinho após (segundos, 0 = manual)
-        <input type="number" min={0} max={3600} step={1} required value={segundos} onChange={(e) => setSegundos(e.target.value)} />
-      </label>
-      <button className="principal" disabled={p.ocupado}>Salvar configurações</button>
+      <button className="principal" disabled={p.ocupado}>Salvar aparência</button>
       {mudou ? <p className="alerta-texto">Alterações ainda não salvas.</p>
         : <p className="fraco">Vale na hora, inclusive para o que já está no ar.</p>}
     </form>

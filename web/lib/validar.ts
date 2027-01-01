@@ -79,21 +79,27 @@ export function acesso(o: Obj): { numero: string; nome: string; horas: number } 
   if (o.horas !== 24 && o.horas !== 168) throw new ErroHttp(400, 'Validade inválida.');
   return { numero, nome: o.nome.trim(), horas: o.horas };
 }
-export function config(o: Obj): Omit<Config, 'tpLargura'> {
-  if (!ehModelo(o.modelo)) throw new ErroHttp(400, 'Modelo inválido.');
-  const c = objeto(o.cores);
-  const cor = (k: keyof Cores) => {
-    const v = c[k];
-    if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) throw new ErroHttp(400, 'Cor inválida.');
-    return v;
-  };
-  if (!Number.isInteger(o.segundos) || (o.segundos as number) < 0 || (o.segundos as number) > 3600) {
-    throw new ErroHttp(400, 'O tempo precisa ficar entre 0 e 3600 segundos.');
+/** Aparência (modelo e cores) e tempo são salvos separados: vale o que veio, e pelo menos um precisa vir. */
+export function config(o: Obj): Partial<Omit<Config, 'tpLargura'>> {
+  const nova: Partial<Omit<Config, 'tpLargura'>> = {};
+  if (o.modelo !== undefined || o.cores !== undefined || o.segundos === undefined) {
+    if (!ehModelo(o.modelo)) throw new ErroHttp(400, 'Modelo inválido.');
+    const c = objeto(o.cores);
+    const cor = (k: keyof Cores) => {
+      const v = c[k];
+      if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) throw new ErroHttp(400, 'Cor inválida.');
+      return v;
+    };
+    nova.modelo = o.modelo;
+    nova.cores = { nomeFundo: cor('nomeFundo'), nomeTexto: cor('nomeTexto'), textoFundo: cor('textoFundo'), textoTexto: cor('textoTexto') };
   }
-  return {
-    modelo: o.modelo, segundos: o.segundos as number,
-    cores: { nomeFundo: cor('nomeFundo'), nomeTexto: cor('nomeTexto'), textoFundo: cor('textoFundo'), textoTexto: cor('textoTexto') },
-  };
+  if (o.segundos !== undefined) {
+    if (!Number.isInteger(o.segundos) || (o.segundos as number) < 0 || (o.segundos as number) > 3600) {
+      throw new ErroHttp(400, 'O tempo precisa ficar entre 0 e 3600 segundos.');
+    }
+    nova.segundos = o.segundos as number;
+  }
+  return nova;
 }
 
 export function larguraTp(v: unknown): number {

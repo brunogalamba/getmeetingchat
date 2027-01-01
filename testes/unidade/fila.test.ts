@@ -264,3 +264,14 @@ test('largura do TP: padrão 100, sobrevive ao salvar o GC e não mexe nele', as
   e = await f.estadoGc(db, T0);
   assert.deepEqual([e.tpLargura, e.modelo], [60, 'faixa']);
 });
+
+test('salvar só o tempo ou só a aparência não desfaz o outro', async () => {
+  const { db } = montar();
+  await f.configurar(db, config({ segundos: 9 }), T0);
+  await f.configurar(db, config({ modelo: 'faixa', cores: CORES }), T0);
+  const e = await f.estadoGc(db, T0);
+  assert.equal(e.modelo, 'faixa');
+  await f.configurar(db, config({ segundos: 0 }), T0);
+  assert.equal((await f.estadoGc(db, T0)).modelo, 'faixa');
+  assert.throws(() => config({}));
+});

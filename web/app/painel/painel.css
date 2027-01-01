@@ -94,7 +94,9 @@ html, body { height: 100%; }
 .lado details { border-bottom: 1px solid var(--linha); padding: 0 16px; }
 .lado details[open] { padding-bottom: 16px; }
 .lado details > :not(summary) + :not(summary) { margin-top: 10px; }
+.lado details > :not(summary) + h3 { margin-top: 18px; }
 .lado summary { padding: 13px 0; cursor: pointer; font-weight: 700; }
+.lado h3 { font-size: 14px; margin: 18px 0 0; }
 .config { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; margin-bottom: 10px; }
 .config input[type=color] { padding: 4px; }
 .aparencia { display: grid; gap: 12px; }

@@ -172,12 +172,12 @@ export async function tirar(db: Armazenamento) {
   await db.del(ESTADO);
 }
 
-export async function configurar(db: Armazenamento, nova: Omit<Config, 'tpLargura'>, agora = Date.now()) {
+export async function configurar(db: Armazenamento, nova: Partial<Omit<Config, 'tpLargura'>>, agora = Date.now()) {
   const [e, c] = await db.mget(ESTADO, CONFIG);
   const atual = lerConfig(c);
   // O que já saiu sozinho é apagado antes, senão um tempo maior o traria de volta ao ar sem clique.
   if (e && !resolver(ler<NoAr>(e), atual, agora).visivel) await db.delSe(ESTADO, e);
-  const mudouEm = nova.segundos === atual.segundos ? atual.mudouEm : agora;
+  const mudouEm = (nova.segundos ?? atual.segundos) === atual.segundos ? atual.mudouEm : agora;
   await db.set(CONFIG, JSON.stringify({ ...atual, ...nova, mudouEm }), VALE_CONFIG);
 }
 
