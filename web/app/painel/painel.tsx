@@ -241,11 +241,11 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
 
 function Links({ chaveGc, baseGc }: { chaveGc: string; baseGc: string | null }) {
   const [copiado, setCopiado] = useState('');
-  async function copiar(sufixo: string) {
-    const link = `${baseGc ?? location.origin}/gc?chave=${encodeURIComponent(chaveGc)}${sufixo}`;
+  async function copiar(tela: 'gc' | 'tp', sufixo = '') {
+    const link = `${baseGc ?? location.origin}/${tela}?chave=${encodeURIComponent(chaveGc)}${sufixo}`;
     try {
       await navigator.clipboard.writeText(link);
-      setCopiado('Link copiado. Não divulgue: quem tiver o link vê o GC.');
+      setCopiado('Link copiado. Não divulgue: quem tiver o link vê o que está no ar.');
     } catch {
       setCopiado(link);
     }
@@ -253,8 +253,10 @@ function Links({ chaveGc, baseGc }: { chaveGc: string; baseGc: string | null }) 
   return (
     <>
       <div className="acoes">
-        <button onClick={() => copiar('')}>Copiar link com fundo verde</button>
-        <button onClick={() => copiar('&fundo=transparente')}>Copiar link transparente</button>
+        <button onClick={() => copiar('gc')}>Copiar link com fundo verde</button>
+        <button onClick={() => copiar('gc', '&fundo=transparente')}>Copiar link transparente</button>
+        <button onClick={() => copiar('tp')}>Copiar link do TP</button>
+        <button onClick={() => copiar('tp', '&espelho=1')}>Copiar link do TP espelhado</button>
       </div>
       <p className="fraco texto" role="status">{copiado}</p>
     </>

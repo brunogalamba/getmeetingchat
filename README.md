@@ -74,6 +74,12 @@ Para outra pessoa escolher o que vai ao ar, sem acesso às configurações:
 
 Depois de 15 minutos sem captura, sem mudança na fila e sem ninguém usar a tela (clique, toque, rolagem ou tecla), o painel e o moderador mostram **Captura encerrada** e passam a consultar o servidor uma vez por minuto. Voltam sozinhos se a captura recomeçar, ou na hora com **Continuar**. Nada sai do ar por causa da pausa, e o GC não pausa. Se houver mensagem no ar, o botão **Tirar do ar** continua na tela de pausa. Cores ou modelo de GC ainda não salvos se perdem.
 
+## TP (teleprompter)
+
+Tela para quem apresenta ler a mensagem que está no ar: fundo preto, texto centralizado e do maior tamanho que couber, em tela deitada ou em pé. Em **Links do GC e histórico**, copie **Copiar link do TP** e abra em qualquer navegador. Para usar com vidro de teleprompter, copie o link **espelhado**.
+
+O TP mostra o mesmo que o GC e sai junto com ele. Os modelos e as cores do GC não se aplicam. O link usa a mesma chave do GC: não divulgue. Cada TP aberto consome o mesmo que um GC.
+
 ## Aparência do GC
 
 Em **Aparência e tempo do GC**, no painel, escolha um dos seis modelos (Clássico, Barra lateral, Faixa inteira, Citação, Etiqueta e Central) e as cores de fundo e de fonte do nome e da mensagem. A prévia mostra o resultado antes de salvar. Ao salvar, vale na hora, inclusive para o que já está no ar.

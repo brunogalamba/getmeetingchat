@@ -912,3 +912,41 @@ test('sair do painel pede confirmação, cabe em 375 px e volta a exigir a senha
   await p.waitForURL('**/entrar');
   await navegador.close();
 });
+
+test('TP: mostra o que está no ar, centralizado, em pé e deitado, e espelhado por link', async () => {
+  const captura = { Authorization: `Bearer ${CHAVES.CHAVE_CAPTURA}` };
+  const longo = 'palavra '.repeat(150).trim();
+  await painel.request.post(`${BASE}/api/mensagens`, { headers: captura, data: { mensagens: [
+    { chave: 't1', numero: '363636363', nome: 'Ana', texto: 'Vai ter gravação?', origem: 'chat', destinoIncerto: false },
+    { chave: 't2', numero: '363636363', nome: 'Bia', texto: longo, origem: 'chat', destinoIncerto: false },
+    { chave: 't3', numero: '363636363', nome: 'Caio', texto: 'https://exemplo.com/' + 'a'.repeat(200), origem: 'chat', destinoIncerto: false },
+  ] } });
+  await escolher('363636363');
+  const tp = await ctx.newPage();
+  await tp.goto(`${BASE}/tp?chave=${CHAVES.CHAVE_GC}`);
+  expect(await tp.title()).toBe('TP');
+  expect(await tp.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(0, 0, 0)');
+  expect((await tp.locator('body').innerText()).trim()).toBe('');
+
+  for (const [trecho, foto] of [['Vai ter gravação?', 'curta'], ['palavra palavra', 'longa'], ['exemplo.com', 'link']]) {
+    await cartao(painel, trecho).getByRole('button', { name: 'Colocar no ar' }).click();
+    await expect(tp.locator('.tp-texto')).toContainText(trecho, { timeout: 7000 });
+    for (const [largura, altura, formato] of [[1280, 720, 'deitado'], [720, 1280, 'empe']] as const) {
+      await tp.setViewportSize({ width: largura, height: altura });
+      await tp.waitForTimeout(300);
+      const m = (await tp.locator('.tp-bloco').boundingBox())!;
+      expect(m.y, `${foto} ${formato}`).toBeGreaterThanOrEqual(0);
+      expect(m.y + m.height).toBeLessThanOrEqual(altura);
+      expect(Math.abs(m.y + m.height / 2 - altura / 2)).toBeLessThan(3);
+      expect(Math.abs(m.x + m.width / 2 - largura / 2)).toBeLessThan(3);
+      expect(await tp.locator('.tp-bloco').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await tp.screenshot({ path: `.tmp/tp-${foto}-${formato}.png` });
+    }
+    await painel.waitForTimeout(600);
+  }
+
+  await tp.goto(`${BASE}/tp?chave=${CHAVES.CHAVE_GC}&espelho=1`);
+  await expect(tp.locator('.tp')).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)');
+  await painel.getByRole('button', { name: 'Tirar do ar' }).click();
+  await expect(tp.locator('.tp-bloco')).toHaveCount(0, { timeout: 7000 });
+});
