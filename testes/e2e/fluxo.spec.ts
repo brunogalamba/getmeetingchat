@@ -890,3 +890,25 @@ test('chat aberto com memória: não repete, a tela cobre o que faltar e assume 
   await expect(painel.locator('li[data-mensagem]')).toHaveCount(3);
   await expect(painel.getByText('SEGREDO')).toHaveCount(0);
 });
+
+test('sair do painel pede confirmação, cabe em 375 px e volta a exigir a senha', async () => {
+  // Navegador à parte: sair não pode derrubar a sessão usada pelos outros testes.
+  const navegador = await chromium.launch({ channel: 'chromium' });
+  const p = await navegador.newPage({ viewport: { width: 375, height: 800 } });
+  await p.goto(`${BASE}/entrar`);
+  await p.getByLabel('Senha do painel').fill(CHAVES.SENHA_PAINEL);
+  await p.getByRole('button', { name: 'Entrar' }).click();
+  const sair = p.getByRole('button', { name: 'Sair' });
+  await expect(sair).toBeVisible();
+  expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await p.screenshot({ path: '.tmp/sair-375.png' });
+  p.once('dialog', (d) => d.dismiss());
+  await sair.click();
+  await expect(sair).toBeVisible();
+  p.once('dialog', (d) => d.accept());
+  await sair.click();
+  await p.waitForURL('**/entrar');
+  await p.goto(`${BASE}/painel`);
+  await p.waitForURL('**/entrar');
+  await navegador.close();
+});

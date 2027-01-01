@@ -29,3 +29,9 @@ export const POST = rota('livre', async (req) => {
   });
   return json({ ok: true });
 });
+
+/** Sair: apaga o cookie deste navegador. Não mexe no que está no ar. */
+export const DELETE = rota('livre', async () => {
+  (await cookies()).delete(COOKIE);
+  return json({ ok: true });
+});

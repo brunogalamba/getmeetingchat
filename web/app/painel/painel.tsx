@@ -141,6 +141,11 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
       return acao === 'exibir' ? pedir('/api/estado', 'POST', corpo) : pedir('/api/mensagens', 'PATCH', corpo);
     }, acao === 'exibir');
 
+  async function sair() {
+    if (!confirm('Sair do painel? Para voltar, será preciso a senha. O que está no ar continua no ar.')) return;
+    await pedir('/api/entrar', 'DELETE').then(() => location.replace('/entrar')).catch(falhou);
+  }
+
   if (!dados) {
     return (
       <main className="espera">
@@ -181,6 +186,7 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
           </div>
         )}
         <Sinais zoom={zoom} offline={offline} />
+        <button className="sair" onClick={sair}>Sair</button>
       </header>
 
       <section className="fila" aria-label="Mensagens">

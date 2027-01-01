@@ -35,6 +35,7 @@ html, body { height: 100%; }
 .sinais span::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 7px; background: var(--ok); }
 .sinais .ruim { color: var(--alerta); font-weight: 600; }
 .sinais .ruim::before { background: var(--alerta); border-radius: 50%; }
+.topo .sair { flex: none; }
 
 /* Abas */
 .abas { display: flex; flex: none; border-bottom: 1px solid var(--linha); }
@@ -177,7 +178,9 @@ html, body { height: 100%; }
   .topo { padding: 8px 12px; flex-wrap: wrap; }
   .topo h1 { font-size: 16px; }
   .topo > .fraco { order: 3; flex-basis: 100%; margin-top: -8px; }
-  .reuniao { order: 3; flex: 1 0 100%; grid-template-columns: 1.4fr 1fr; }
+  /* O Sair divide a linha da reunião, para o topo não ganhar uma linha só dele. */
+  .reuniao { order: 3; flex: 1 0 calc(100% - 84px); grid-template-columns: 1.4fr 1fr; }
+  .topo .sair { order: 3; margin-left: auto; }
   .sinais { gap: 12px; font-size: 13px; }
   .atalhos { display: none; }
   .monitor .quadro { display: none; }
