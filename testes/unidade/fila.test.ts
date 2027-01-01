@@ -254,15 +254,15 @@ test('GC: modelos legíveis e aparência validada e guardada', async () => {
   assert.deepEqual([e.modelo, e.cores, e.visivel], ['etiqueta', CORES, false]);
 });
 
-test('largura do TP: padrão 100, sobrevive ao salvar o GC e não mexe nele', async () => {
+test('tamanho do TP: padrão 100, sobrevive ao salvar o GC e não mexe nele', async () => {
   const { db } = montar();
   await f.configurar(db, { modelo: 'lateral', cores: CORES, segundos: 7 }, T0);
   await f.dimensionarTp(db, 60);
   let e = await f.estadoGc(db, T0);
-  assert.deepEqual([e.tpLargura, e.modelo], [60, 'lateral']);
+  assert.deepEqual([e.tpTamanho, e.modelo], [60, 'lateral']);
   await f.configurar(db, { modelo: 'faixa', cores: CORES, segundos: 7 }, T0);
   e = await f.estadoGc(db, T0);
-  assert.deepEqual([e.tpLargura, e.modelo], [60, 'faixa']);
+  assert.deepEqual([e.tpTamanho, e.modelo], [60, 'faixa']);
 });
 
 test('salvar só o tempo ou só a aparência não desfaz o outro', async () => {

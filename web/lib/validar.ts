@@ -80,8 +80,8 @@ export function acesso(o: Obj): { numero: string; nome: string; horas: number } 
   return { numero, nome: o.nome.trim(), horas: o.horas };
 }
 /** Aparência (modelo e cores) e tempo são salvos separados: vale o que veio, e pelo menos um precisa vir. */
-export function config(o: Obj): Partial<Omit<Config, 'tpLargura'>> {
-  const nova: Partial<Omit<Config, 'tpLargura'>> = {};
+export function config(o: Obj): Partial<Omit<Config, 'tpTamanho'>> {
+  const nova: Partial<Omit<Config, 'tpTamanho'>> = {};
   if (o.modelo !== undefined || o.cores !== undefined || o.segundos === undefined) {
     if (!ehModelo(o.modelo)) throw new ErroHttp(400, 'Modelo inválido.');
     const c = objeto(o.cores);
@@ -102,9 +102,9 @@ export function config(o: Obj): Partial<Omit<Config, 'tpLargura'>> {
   return nova;
 }
 
-export function larguraTp(v: unknown): number {
+export function tamanhoTp(v: unknown): number {
   if (!Number.isInteger(v) || (v as number) < 20 || (v as number) > 100) {
-    throw new ErroHttp(400, 'A largura precisa ficar entre 20 e 100%.');
+    throw new ErroHttp(400, 'O tamanho precisa ficar entre 20 e 100%.');
   }
   return v as number;
 }

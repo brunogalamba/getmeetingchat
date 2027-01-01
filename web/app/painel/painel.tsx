@@ -231,8 +231,10 @@ export default function Painel({ chaveGc, baseGc }: { chaveGc: string; baseGc: s
           <summary>Teleprompter</summary>
           <Links tela="tp" chaveGc={chaveGc} baseGc={baseGc} />
           <h3>Dimensionamento do teleprompter</h3>
-          <DimensaoTp key={dados.config.tpLargura} largura={dados.config.tpLargura} ocupado={ocupado}
-            salvar={(largura) => agir(() => pedir('/api/estado', 'POST', { acao: 'dimensionar-tp', largura }))} />
+          <DimensaoTp tamanho={dados.config.tpTamanho} salvar={async (tamanho) => {
+            await pedir('/api/estado', 'POST', { acao: 'dimensionar-tp', tamanho }).catch(falhou);
+            acordar.current();
+          }} />
         </details>
         <details>
           <summary>Moderadores</summary>

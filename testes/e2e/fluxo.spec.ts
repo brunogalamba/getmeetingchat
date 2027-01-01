@@ -945,27 +945,33 @@ test('TP: mostra o que está no ar, centralizado, em pé e deitado, e espelhado 
     await painel.waitForTimeout(600);
   }
 
-  // Área personalizada: metade da largura, ainda centralizada; depois volta a preencher.
+  // Área personalizada: metade da largura e da altura, no centro; depois volta a preencher.
   const area = () => tp.locator('.tp-area').evaluate((el) => {
     const r = el.getBoundingClientRect();
-    return { parte: r.width / el.parentElement!.clientWidth, centro: r.x + r.width / 2 - innerWidth / 2 };
+    const pai = el.parentElement!;
+    const margem = parseFloat(getComputedStyle(pai).paddingLeft) * 2;
+    return {
+      largura: r.width / (pai.clientWidth - margem), altura: r.height / (pai.clientHeight - margem),
+      x: r.x + r.width / 2 - innerWidth / 2, y: r.y + r.height / 2 - innerHeight / 2,
+    };
   });
   await painel.locator('summary', { hasText: 'Teleprompter' }).click();
   await painel.getByLabel('Área de exibição personalizada').check();
-  await painel.getByLabel('Largura da área').fill('50');
-  await painel.getByRole('button', { name: 'Salvar tamanho do TP' }).click();
-  await expect.poll(async () => (await area()).parte, { timeout: 7000 }).toBeLessThan(0.55);
-  expect(Math.abs((await area()).centro)).toBeLessThan(3);
-  expect(await tp.locator('.tp-bloco').evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight <= el.parentElement!.clientHeight)).toBe(true);
+  await painel.getByLabel('Tamanho da área').fill('50');
+  await expect.poll(async () => (await area()).largura, { timeout: 7000 }).toBeLessThan(0.52);
+  const metade = await area();
+  expect(metade.altura).toBeCloseTo(0.5, 1);
+  expect(Math.abs(metade.x)).toBeLessThan(3);
+  expect(Math.abs(metade.y)).toBeLessThan(3);
+  await expect.poll(() => tp.locator('.tp-bloco').evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight <= el.parentElement!.clientHeight)).toBe(true);
   await tp.screenshot({ path: '.tmp/tp-metade.png' });
   await painel.setViewportSize({ width: 375, height: 800 });
-  await painel.getByRole('button', { name: 'Salvar tamanho do TP' }).scrollIntoViewIfNeeded();
+  await painel.getByLabel('Tamanho da área').scrollIntoViewIfNeeded();
   expect(await painel.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await painel.screenshot({ path: '.tmp/dimensao-375.png' });
   await painel.setViewportSize({ width: 1280, height: 800 });
   await painel.getByLabel('Preencher toda a tela').check();
-  await painel.getByRole('button', { name: 'Salvar tamanho do TP' }).click();
-  await expect.poll(async () => (await area()).parte, { timeout: 7000 }).toBeGreaterThan(0.9);
+  await expect.poll(async () => (await area()).largura, { timeout: 7000 }).toBeGreaterThan(0.98);
   await painel.locator('summary', { hasText: 'Teleprompter' }).click();
 
   await tp.goto(`${BASE}/tp?chave=${CHAVES.CHAVE_GC}&espelho=1`);

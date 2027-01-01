@@ -78,7 +78,7 @@ Depois de 15 minutos sem captura, sem mudança na fila e sem ninguém usar a tel
 
 Tela para quem apresenta ler a mensagem que está no ar: fundo preto, texto centralizado e do maior tamanho que couber, em tela deitada ou em pé. Em **Teleprompter**, clique em **Copiar link do TP** e abra em qualquer navegador. Para usar com vidro de teleprompter, copie o link **espelhado**.
 
-No mesmo grupo, em **Dimensionamento do teleprompter**, escolha **Preencher toda a tela** ou **Área de exibição personalizada**, com a largura em %, de 20 a 100. A área fica centralizada, e a mudança vale na hora.
+No mesmo grupo, em **Dimensionamento do teleprompter**, escolha **Preencher toda a tela** ou **Área de exibição personalizada**, e ajuste o controle deslizante **Tamanho da área**, de 20 a 100%. Largura e altura encolhem juntas, com a área no centro, e a letra acompanha. Vale ao soltar o controle.
 
 O TP mostra o mesmo que o GC e sai junto com ele. Os modelos e as cores do GC não se aplicam. O link usa a mesma chave do GC: não divulgue. Cada TP aberto consome o mesmo que um GC.
 
